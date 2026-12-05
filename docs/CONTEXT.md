@@ -315,8 +315,29 @@ mkdir -p data && clojure -M -m planner.server
 
 ## Что уже реализовано
 
-Этап 1: `deps.edn`, `build.clj`, `shadow-cljs.edn`, Tailwind (`package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`), `Dockerfile`, полная миграция `resources/migrations/001_init.sql`, модули `src/planner/{config,db,auth,state,routes,server}.clj`, UI `src/planner/ui/main.cljs` и `public/index.html`, тесты `test/planner/{auth,db}_test.clj`. Живые эндпоинты stage-1; stage-2…4 — HTTP 501 `{:error {:code :not-implemented :message "stage-N"}}`.
+Этап 1: `deps.edn`, `build.clj`, `shadow-cljs.edn`, Tailwind (`package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`), `Dockerfile`, полная миграция `resources/migrations/001_init.sql`, модули `src/planner/{config,db,auth,state,routes,server}.clj`, UI `src/planner/ui/main.cljs` и `public/index.html`, тесты `test/planner/{auth,db}_test.clj`. Живые эндпоинты stage-1.
+
+Этап 3 (ветка worktree `bb/3-thr_r4h6ec6h4w`):
+
+- `planner.config/load-config` — `:timeweb-cloud-token` из `TIMEWEB_CLOUD_TOKEN`.
+- `src/planner/ai/{timeweb,jev,budget,loop,usage}.clj` — шлюз chat/completions, каталог v3, `price_tiers`, формула `cost_rub`, Jev только input, уровни контекста 0/1/2, `loop/recur` без мутирующих MCP.
+- `src/planner/mcp/{port,client,filter}.clj` — протокол `McpPort` (мок в тестах), whitelist тулов для LLM.
+- `src/planner/google/snapshot.clj` — срез Tasks/Calendar через порт MCP (до мержа этапа 2 — пустой срез на `noop-port`).
+- `src/planner/store.clj` — чаты, сообщения, `proposed_actions`, `context_cache`, settings.
+- `src/planner/events.clj` — SSE hub, `delta` на approve/reject и usage.
+- `src/planner/api/{chat,actions}.clj` — `POST /api/chat` (SSE), approve/reject с вызовом `call-tool` только на approve.
+- `src/planner/routes.clj` — живые маршруты stage-3: `/api/models`, `/api/settings`, `/api/usage`, `/api/chats`, `/api/chat`, `/api/actions/:id/*` (cookie как у `/api/state`). Stage-2 и stage-4 — по-прежнему `501`.
+- `src/planner/state.clj` — в снимке `:chats`, `:actions`, `:cache`, `:settings :usage` из SQLite.
+
+Тесты: `test/planner/ai/{budget_test,usage_test}.clj`, `test/planner/api/actions_test.clj`, фикстура `test/resources/timeweb_cloud_models_fixture.json` (без сети).
+
+```bash
+clojure -M:test
+clojure -M:dev -m shadow.cljs.devtools.cli compile app
+```
+
+Ограничения до склейки с этапом 2: живой Google OAuth и реальный PluMCP STDIO не подключены; `POST /api/chat` отдаёт пустой Google-контекст без настроенного порта. Транскрипция (`POST /api/transcribe`) — этап 4.
 
 ## Следующий шаг
 
-Каркас этапа 1 в `main` (`ee6a5f2`). Оркестратор запускает этапы 2, 3 и 4 параллельно. Цены моделей считает только этап 3 по разделу «Цены Timeweb».
+Параллельно завершить этапы 2 и 4; этап 5 — мерж и подмена `noop-port` на живой MCP, UI чата и карточки Approve.

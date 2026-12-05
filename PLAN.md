@@ -51,13 +51,13 @@
 
 Старт только после мержа этапа 1 в `main`. Можно параллельно с этапами 2 и 4. Ветка `stage-3-agent`.
 
-- [ ] Клиент шлюза: `{TIMEWEB_AI_BASE_URL}/chat/completions` и `/audio/transcriptions` (без удвоения `/v1`). `GET /v1/models` шлюза цены не содержит.
-- [ ] Цены из `GET https://api.timeweb.cloud/api/v3/cloud-ai/models` с `TIMEWEB_CLOUD_TOKEN`. Ставки `parameter_values` (`cost_in`, `cost_out`, `cost_cache_read`, `cost_cache_write`) — рубли за токен; непустой `price_tiers` подменяет `cost_in`/`cost_out` по `above_context_tokens`. Не вызывать `/api/v1/cloud-ai/models`. Правило целиком — в `docs/CONTEXT.md`, раздел «Цены Timeweb».
-- [ ] `jev-latest`: structured-ответ `intent` + `target_lists`, в расход пишутся только input-токены.
-- [ ] Бюджет уровней 0 / 1 / 2 и оценка `ceil(count(s) * 0.55)` ровно как в `docs/CONTEXT.md`.
-- [ ] `loop/recur`: модель возвращает `proposed_actions`, бэкенд пишет статус `pending`, мутаций Google из цикла нет.
-- [ ] `POST /api/chat` (SSE), `POST /api/actions/:id/approve`, `POST /api/actions/:id/reject`.
-- [ ] Учёт в `usage_events`. Тесты: 180 задач + 30 событий укладываются в лимит 3000; стоимость по фикстурной цене пишется в SQLite; цикл «сообщение → черновик → approve → вызов порта MCP» на моке, без сети.
+- [x] Клиент шлюза: `{TIMEWEB_AI_BASE_URL}/chat/completions` и `/audio/transcriptions` (без удвоения `/v1`). `GET /v1/models` шлюза цены не содержит.
+- [x] Цены из `GET https://api.timeweb.cloud/api/v3/cloud-ai/models` с `TIMEWEB_CLOUD_TOKEN`. Ставки `parameter_values` (`cost_in`, `cost_out`, `cost_cache_read`, `cost_cache_write`) — рубли за токен; непустой `price_tiers` подменяет `cost_in`/`cost_out` по `above_context_tokens`. Не вызывать `/api/v1/cloud-ai/models`. Правило целиком — в `docs/CONTEXT.md`, раздел «Цены Timeweb».
+- [x] `jev-latest`: structured-ответ `intent` + `target_lists`, в расход пишутся только input-токены.
+- [x] Бюджет уровней 0 / 1 / 2 и оценка `ceil(count(s) * 0.55)` ровно как в `docs/CONTEXT.md`.
+- [x] `loop/recur`: модель возвращает `proposed_actions`, бэкенд пишет статус `pending`, мутаций Google из цикла нет.
+- [x] `POST /api/chat` (SSE), `POST /api/actions/:id/approve`, `POST /api/actions/:id/reject`.
+- [x] Учёт в `usage_events`. Тесты: 180 задач + 30 событий укладываются в лимит 3000; стоимость по фикстурной цене пишется в SQLite; цикл «сообщение → черновик → approve → вызов порта MCP» на моке, без сети.
 
 Критерий: `clojure -M:test` зелёный на этих сценариях.
 

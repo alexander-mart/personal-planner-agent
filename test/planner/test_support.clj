@@ -14,6 +14,7 @@
      :google-tokens-path (str parent "/google-tokens.json")
    :timeweb-ai-base-url ""
    :timeweb-ai-api-key ""
+   :timeweb-cloud-token ""
    :default-llm-model "test-llm"
    :stt-model "test-stt"
    :google-client-id ""

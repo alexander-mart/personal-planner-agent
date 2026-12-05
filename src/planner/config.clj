@@ -47,6 +47,7 @@
      :google-tokens-path (getenv "GOOGLE_TOKENS_PATH" "/data/google-tokens.json")
      :timeweb-ai-base-url (getenv "TIMEWEB_AI_BASE_URL" "")
      :timeweb-ai-api-key (getenv "TIMEWEB_AI_API_KEY" "")
+     :timeweb-cloud-token (getenv "TIMEWEB_CLOUD_TOKEN" "")
      :default-llm-model (getenv "DEFAULT_LLM_MODEL" "")
      :stt-model (getenv "STT_MODEL" "")
      :google-client-id (getenv "GOOGLE_CLIENT_ID" "")
