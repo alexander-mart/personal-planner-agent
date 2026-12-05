@@ -1,12 +1,13 @@
 (ns planner.state
-  (:require [planner.db :as db]))
+  (:require [planner.db :as db]
+            [planner.google.oauth :as oauth]))
 
 (defn app-state
   [ds cfg]
   {:view :chat
    :theme :auto
    :auth {:logged-in? true}
-   :google {:connected? false :email nil}
+   :google (oauth/status-map ds)
    :cache {:active? false :expired? false :ttl-remaining-sec 0
            :level 0 :estimated-tokens 0}
    :chats {:items [] :active-id nil :sidebar-open? false}

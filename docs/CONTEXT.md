@@ -124,7 +124,21 @@ CREATE TABLE context_cache (
 
 `fields_json` — вектор карт `{:key keyword-или-строка :label строка :value строка}`. `tool_args_json` — карта аргументов MCP. При Approve отредактированные `fields` затирают одноимённые ключи в `tool_args`.
 
-Файл `GOOGLE_TOKENS_PATH` перезаписывается при каждом сохранении строки `google_credentials`. Формат — JSON, который реально ждёт выбранный MCP-сервер; этап 2 сверяет его с README пакетов и дописывает пример структуры сюда. До этой сверки не выдумывать лишние поля.
+Файл `GOOGLE_TOKENS_PATH` перезаписывается при каждом сохранении строки `google_credentials`. Для `@cocal/google-calendar-mcp` туда пишется multi-account `tokens.json` (аккаунт `normal`):
+
+```json
+{
+  "normal": {
+    "access_token": "...",
+    "refresh_token": "...",
+    "token_type": "Bearer",
+    "scope": "https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/tasks",
+    "expiry_date": 1760000000000
+  }
+}
+```
+
+(`expiry_date` — миллисекунды Unix, как в google-calendar-mcp.) Процессу календаря также передаётся `GOOGLE_CALENDAR_MCP_TOKEN_PATH` = `GOOGLE_TOKENS_PATH` и `GOOGLE_OAUTH_CREDENTIALS` = `{DATA_DIR}/google-oauth-client.json` (Web OAuth client из env: `client_id`, `client_secret`, redirect `{GOOGLE_REDIRECT_URI}/api/auth/google/callback`). Для `mcp-google-tasks` — env `GOOGLE_TASKS_CLIENT_ID`, `GOOGLE_TASKS_CLIENT_SECRET`, `GOOGLE_TASKS_REFRESH_TOKEN`, `GOOGLE_TASKS_ACCESS_TOKEN`.
 
 ## HTTP API
 
@@ -281,9 +295,21 @@ cost_rub = input * cost_in
 - Пример ступени: `{"above_context_tokens": 272000, "cost_in": 0.00054, "cost_out": 0.00162}`.
 - В тесте стоимости фикстура повторяет этот JSON, без сети и без живого токена.
 
-Белый список тулов: `list_events`, `create_event`, `update_event`, `list_tasklists`, `list_tasks`, `create_task`, `update_task`, `complete_task`, плюс read-only `get_task`. Описания параметров после фильтра — одна короткая фраза. Оценка токенов всего отфильтрованного JSON `< 600`. Фактические имена серверов этап 2 записывает сюда таблицей «имя SPEC → имя MCP». Вызов идёт по имени MCP.
+Белый список тулов: `list_events`, `create_event`, `update_event`, `list_tasklists`, `list_tasks`, `create_task`, `update_task`, `complete_task`, плюс read-only `get_task`. Описания параметров после фильтра — одна короткая фраза. Оценка токенов всего отфильтрованного JSON `< 600`. Вызов идёт по имени MCP.
 
-Зависимость клиента: `io.github.plumce/plumcp.core {:mvn/version "0.4.0-alpha2"}`. STDIO: `plumcp.core.client.stdio-client-transport/run-command` с `:command-tokens`, клиент `plumcp.core.api.mcp-client/make-client`. Команды процессов: `["pnpx" "-y" "@cocal/google-calendar-mcp"]` и `["pnpx" "-y" "mcp-google-tasks"]`. JSON-бэкенд PluMCP этап 2 берёт из README (один из `plumcp.core-json-*`), namespace не выдумывать.
+| имя SPEC | имя MCP |
+| --- | --- |
+| `list_events` | `list-events` |
+| `create_event` | `create-event` |
+| `update_event` | `update-event` |
+| `list_tasklists` | `list_tasklists` |
+| `list_tasks` | `list_tasks` |
+| `create_task` | `create_task` |
+| `update_task` | `update_task` |
+| `complete_task` | `complete_task` |
+| `get_task` | `get_task` |
+
+Зависимость клиента: `io.github.plumce/plumcp.core {:mvn/version "0.4.0-alpha2"}` и один JSON-модуль `io.github.plumce/plumcp.core-json-datajson {:mvn/version "0.4.0-alpha2"}` (namespace `plumcp.core.util.json`). STDIO: `plumcp.core.client.stdio-client-transport/run-command` с `:command-tokens`, клиент `plumcp.core.api.mcp-client/make-client`. Команды процессов: `["pnpx" "-y" "@cocal/google-calendar-mcp" "start"]` и `["pnpx" "-y" "mcp-google-tasks"]`. **PluMCP 0.4 на JVM требует JDK 21+** (virtual threads); на JDK 17 проходят unit-тесты без живого MCP, вызовы MCP упадут с явной ошибкой.
 
 Системный промпт запрещает модели вызывать мутирующие тулы. Она возвращает черновики, бэкенд их валидирует и сохраняет. `callTool` на запись выполняет только `approve`.
 
@@ -315,10 +341,20 @@ mkdir -p data && clojure -M -m planner.server
 
 ## Что уже реализовано
 
-Этап 1: `deps.edn`, `build.clj`, `shadow-cljs.edn`, Tailwind (`package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`), `Dockerfile`, полная миграция `resources/migrations/001_init.sql`, модули `src/planner/{config,db,auth,state,routes,server}.clj`, UI `src/planner/ui/main.cljs` и `public/index.html`, тесты `test/planner/{auth,db}_test.clj`. Живые эндпоинты stage-1; stage-2…4 — HTTP 501 `{:error {:code :not-implemented :message "stage-N"}}`.
+Этап 1: `deps.edn`, `build.clj`, `shadow-cljs.edn`, Tailwind, `Dockerfile`, миграция `001_init.sql`, `src/planner/{config,db,auth,state,routes,server}.clj`, UI `public/index.html`, `src/planner/ui/main.cljs`, тесты `test/planner/{auth,db}_test.clj`.
+
+Этап 2 (ветка worktree): OAuth `src/planner/google/oauth.clj`, PluMCP `src/planner/mcp/{client,filter}.clj`, REST `src/planner/api/{google_auth,tasks,calendar}.clj`; обновлены `routes.clj`, `state.clj`, `db.clj`, `deps.edn` (PluMCP + `plumcp.core-json-datajson`). Тест `test/planner/mcp/filter_test.clj`, фикстура `resources/mcp_tools_list_fixture.json`. Живые эндпоинты stage-1 и stage-2; stage-3…4 — HTTP 501.
+
+Запуск тестов: `clojure -M:test` (все текущие тесты, без Docker/pnpx).
+
+Ограничения этапа 2: живой Google и `pnpx` MCP не проверялись в CI; на диске <400 МБ — не запускать `docker build` / тяжёлые `npm install`. Ручная проверка: OAuth → `GET /api/tasklists` / `GET /api/calendar` с cookie.
 
 ## Следующий шаг
 
+<<<<<<< HEAD
 Каркас этапа 1 в `main` (`ee6a5f2`). Оркестратор запускает этапы 2, 3 и 4 параллельно. Цены моделей считает только этап 3 по разделу «Цены Timeweb».
 
 Образ Docker не собирать на машине `pc` и не ставить Docker на облачный хост `20dd16fd6868`. Сборка — GitHub Actions, файл `.github/workflows/docker.yml`, событие `workflow_dispatch`. Запуск после push, когда владелец его разрешит.
+=======
+Этап 3: Timeweb, Jev, бюджет, `POST /api/chat`, approve/reject.
+>>>>>>> 15f127c

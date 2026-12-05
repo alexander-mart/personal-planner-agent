@@ -1,0 +1,110 @@
+{
+  "tools": [
+    {
+      "name": "list-events",
+      "description": "List events from one or more calendars with optional time bounds and rich metadata fields that are trimmed after filter.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "calendarId": {"type": "string", "description": "Calendar id."}
+        },
+        "required": ["calendarId"]
+      }
+    },
+    {
+      "name": "create-event",
+      "description": "Create calendar events with attendees, reminders, recurrence, and many optional fields omitted in the agent view.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "calendarId": {"type": "string", "description": "Calendar id."},
+          "summary": {"type": "string", "description": "Title."}
+        },
+        "required": ["calendarId", "summary"]
+      }
+    },
+    {
+      "name": "update-event",
+      "description": "Update calendar events including time, attendees, recurrence, colors, and extended properties not sent to the model.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "eventId": {"type": "string", "description": "Event id."},
+          "summary": {"type": "string", "description": "Title."}
+        },
+        "required": ["eventId"]
+      }
+    },
+    {
+      "name": "delete-event",
+      "description": "Delete events permanently.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "list_tasklists",
+      "description": "Lists task lists with pagination support and verbose titles.",
+      "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+      "name": "list_tasks",
+      "description": "Lists tasks with many filter knobs for completion state, due dates, and incremental sync.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tasklist_id": {"type": "string", "description": "List id."}
+        },
+        "required": ["tasklist_id"]
+      }
+    },
+    {
+      "name": "create_task",
+      "description": "Creates tasks with notes, due dates, nesting, and ordering hints.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tasklist_id": {"type": "string", "description": "List id."},
+          "title": {"type": "string", "description": "Title."}
+        },
+        "required": ["tasklist_id", "title"]
+      }
+    },
+    {
+      "name": "update_task",
+      "description": "Patches tasks fields without touching completion state.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task_id": {"type": "string", "description": "Task id."}
+        },
+        "required": ["task_id"]
+      }
+    },
+    {
+      "name": "complete_task",
+      "description": "Marks a task completed in Google Tasks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task_id": {"type": "string", "description": "Task id."}
+        },
+        "required": ["task_id"]
+      }
+    },
+    {
+      "name": "get_task",
+      "description": "Loads one task with assignment metadata from Docs or Chat.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task_id": {"type": "string", "description": "Task id."}
+        },
+        "required": ["task_id"]
+      }
+    },
+    {
+      "name": "raw_request",
+      "description": "Raw Google Tasks API escape hatch.",
+      "inputSchema": {"type": "object", "properties": {}}
+    }
+  ]
+}
