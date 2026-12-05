@@ -1,0 +1,36 @@
+# === Environment & Local Data ===
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+google-tokens.json
+
+# === Clojure / ClojureScript / JVM ===
+.cpcache/
+.nrepl-port
+.shadow-cljs/
+target/
+classes/
+pom.xml
+pom.xml.asc
+*.jar
+*.class
+
+# === Frontend Build Output ===
+node_modules/
+public/js/
+!public/js/.gitkeep
+public/css/output.css
+
+# === Orchestration & OS/IDE Junk ===
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~

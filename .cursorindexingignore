@@ -1,0 +1,34 @@
+# === Secrets & Local Data (Security + Token Savings) ===
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+google-tokens.json
+
+# === Clojure / ClojureScript / JVM Build Artifacts ===
+.cpcache/
+.nrepl-port
+.shadow-cljs/
+target/
+classes/
+public/js/
+!public/js/.gitkeep
+
+# === Node.js & Frontend Bundles ===
+node_modules/
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+public/css/output.css
+
+# === Temporary Orchestration & Logs ===
+BOOTSTRAP.md
+*.log
+.DS_Store
+.idea/
+.vscode/
+
