@@ -161,8 +161,9 @@
   [ds cfg]
   (reify port/McpPort
     (call-tool [_ tool-name tool-args]
-      (call-tool!* ds cfg tool-name tool-args))
+      (try
+        (call-tool!* ds cfg tool-name tool-args)
+        (catch Exception e
+          {:error (.getMessage e)})))
     (list-filtered-tools [_]
-      (->> (list-all-tools ds cfg)
-           (or [])
-           filter/filter-tools))))
+      (filter/filter-tools (or (list-all-tools ds cfg) [])))))
