@@ -51,7 +51,9 @@
              (st/set-app! app)
              (swap! st/!session assoc :screen :app)
              (-> (api/get-edn "/api/models")
-                 (.then (fn [m] (swap! st/!session assoc :models m)))
+                 (.then (fn [m]
+                          (swap! st/!session assoc :models m
+                                 :models-empty? (empty? (:stt m)))))
                  (.catch (fn [_] nil))))
     :delta (st/merge-app! data)
     nil)
@@ -67,7 +69,7 @@
   []
   (api/connect-events! on-sse-event)
   (register-sw!)
-  (settings/load-models!))
+  (settings/load-models! paint!))
 
 (defn load-state!
   []

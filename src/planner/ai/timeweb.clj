@@ -109,19 +109,36 @@
                  vec)]
     {:llm llm :stt stt}))
 
+(defn fetch-cloud-catalog-result
+  ([token] (fetch-cloud-catalog-result token nil))
+  ([token http-fn]
+   (if-not (seq token)
+     {:error {:code :missing-token
+              :message "Не задан TIMEWEB_CLOUD_TOKEN на сервере"}}
+     (let [request! (or http-fn
+                        (fn [url headers]
+                          @(http/request {:url url :headers headers :method :get})))
+           res (request! cloud-models-url {"Authorization" (str "Bearer " token)
+                                           "Accept" "application/json"})
+           status (long (or (:status res) 0))
+           body (:body res)]
+       (cond
+         (= 200 status)
+         {:ok (parse-cloud-catalog body)}
+
+         (zero? status)
+         {:error {:code :network
+                  :message "Не удалось связаться с Timeweb Cloud API"}}
+
+         :else
+         {:error {:code :upstream
+                  :message (str "Timeweb Cloud API ответил HTTP " status)}})))))
+
 (defn fetch-cloud-models
   ([token] (fetch-cloud-models token nil))
   ([token http-fn]
-   (let [request! (or http-fn
-                      (fn [url headers]
-                        @(http/request {:url url :headers headers :method :get})))]
-     (when (seq token)
-       (let [res (request! cloud-models-url {"Authorization" (str "Bearer " token)
-                                        "Accept" "application/json"})
-             status (or (:status res) 0)
-             body (:body res)]
-         (when (= 200 status)
-           (parse-cloud-catalog body)))))))
+   (when-let [entries (:ok (fetch-cloud-catalog-result token http-fn))]
+     entries)))
 
 (defn rates-for-model
   [catalog model-name input-tokens]

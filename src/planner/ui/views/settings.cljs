@@ -8,17 +8,50 @@
     "—"))
 
 (defn load-models!
-  []
-  (-> (api/get-edn "/api/models")
-      (.then (fn [m] (swap! st/!session assoc :models m :models-error nil)))
+  "Загружает кэш каталога с сервера (без повторного запроса к Timeweb)."
+  ([paint-fn]
+   (-> (api/get-edn "/api/models")
+       (.then (fn [m]
+                (swap! st/!session assoc :models m :models-error nil
+                       :models-empty? (empty? (:stt m)))))
+       (.catch (fn [_]
+                 (swap! st/!session assoc :models nil
+                        :models-error "Не удалось загрузить каталог моделей"
+                        :models-empty? false)))
+       (.finally (fn [_] (when paint-fn (paint-fn))))))
+  ([]
+   (load-models! nil)))
+
+(defn refresh-models!
+  "Просит сервер обновить каталог из Timeweb Cloud API."
+  [paint-fn]
+  (swap! st/!session assoc :models-loading? true :models-error nil :models-empty? false)
+  (when paint-fn (paint-fn))
+  (-> (api/post-edn-raw "/api/models/refresh" {})
+      (.then (fn [res]
+               (let [status (.-status res)
+                     body (.-body res)]
+                 (if (>= status 400)
+                   (swap! st/!session assoc :models nil
+                          :models-error (or (get-in body [:error :message])
+                                            "Не удалось обновить каталог моделей")
+                          :models-empty? false)
+                   (swap! st/!session assoc :models body :models-error nil
+                          :models-empty? (empty? (:stt body)))))))
       (.catch (fn [_]
                 (swap! st/!session assoc :models nil
-                       :models-error "Не удалось загрузить каталог моделей")))))
+                       :models-error "Не удалось обновить каталог моделей"
+                       :models-empty? false)))
+      (.finally (fn [_]
+                  (swap! st/!session assoc :models-loading? false)
+                  (when paint-fn (paint-fn))))))
 
 (defn view
-  [app _paint-fn]
+  [app paint-fn]
   (let [models (:models @st/!session)
         models-err (:models-error @st/!session)
+        models-loading? (:models-loading? @st/!session)
+        models-empty? (:models-empty? @st/!session)
         stt (or (:stt models) [])
         google (:google app)
         settings (:settings app)]
@@ -44,8 +77,17 @@
      [:section {:class ["mb-6"]}
       [:h3 {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
        "2. Распознавание речи (STT)"]
+      [:div {:class ["flex" "flex-wrap" "items-center" "gap-2" "mb-2"]}
+       (if models-loading?
+         [:span {:class ["text-sm" "text-muted-foreground"]} "Обновляю каталог…"]
+         [:button {:class ["text-sm" "text-primary" "underline"]
+                   :on {:click (fn [_] (refresh-models! paint-fn))}}
+          "Обновить каталог моделей"])]
       (when models-err
-        [:p {:class ["text-sm" "text-muted-foreground" "mb-2"]} models-err])
+        [:p {:class ["text-sm" "text-red-600" "mb-2"]} models-err])
+      (when (and models-empty? (not models-loading?) (not models-err))
+        [:p {:class ["text-sm" "text-muted-foreground" "mb-2"]}
+         "В каталоге нет моделей распознавания речи (STT)."])
       [:label {:class ["block" "text-sm" "mb-1"]} "Модель по умолчанию"]
       [:select {:class ["w-full" "border" "rounded" "px-2" "py-2" "text-sm" "mb-2"]
                 :value (or (:stt-model settings) "")
@@ -80,7 +122,4 @@
                                  (-> (api/post-edn "/api/usage/reset" {})
                                      (.catch (fn [_]
                                                (st/swap-app! assoc :error "Не удалось сбросить статистику")))))}}
-          "Сбросить статистику"]])]
-     [:button {:class ["text-sm" "text-primary" "underline"]
-               :on {:click (fn [_] (load-models!))}}
-      "Обновить каталог моделей"]]))
+          "Сбросить статистику"]])]]))
