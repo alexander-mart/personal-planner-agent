@@ -320,3 +320,5 @@ mkdir -p data && clojure -M -m planner.server
 ## Следующий шаг
 
 Каркас этапа 1 в `main` (`ee6a5f2`). Оркестратор запускает этапы 2, 3 и 4 параллельно. Цены моделей считает только этап 3 по разделу «Цены Timeweb».
+
+Образ Docker не собирать на машине `pc` и не ставить Docker на облачный хост `20dd16fd6868`. Сборка — GitHub Actions, файл `.github/workflows/docker.yml`, событие `workflow_dispatch`. Запуск после push, когда владелец его разрешит.

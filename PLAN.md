@@ -82,7 +82,7 @@
 
 - [ ] Разрешить конфликты, не меняя контракты без правки `docs/CONTEXT.md`.
 - [ ] Соединить вкладки с живыми эндпоинтами, убрать оставшиеся `501`.
-- [ ] `clojure -M:test`, `npx shadow-cljs release app`, `docker build`.
+- [ ] `clojure -M:test`, `npx shadow-cljs release app`. Образ собирает GitHub Actions (`.github/workflows/docker.yml`, `workflow_dispatch` на публичном репозитории), не локальный `pc` и не облачный хост `20dd16fd6868`. Push и запуск workflow — только после явного разрешения.
 - [ ] Сверить, что приложение читает каждую переменную из `.env.example`. Сам `.env.example` и `DEPLOY.md` не переписывать.
 - [ ] Дописать в `docs/CONTEXT.md` итог: как запустить, что осталось на ручную приёмку (кейсы А–В из SPEC).
 
