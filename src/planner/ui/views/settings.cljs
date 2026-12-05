@@ -7,6 +7,20 @@
     (str (.toFixed (* (double cost-in) 1000) 4) " ₽/1k tok")
     "—"))
 
+(defn- model-list [models k]
+  (when models
+    (or (get models k) (get models (name k)) [])))
+
+(defn- save-model-setting!
+  [setting-key value]
+  (st/swap-app! assoc-in [:settings setting-key] value)
+  (when (= setting-key :stt-model)
+    (st/swap-app! assoc-in [:composer :stt-model] value))
+  (when (seq value)
+    (api/pcatch
+     (api/put-edn-raw "/api/settings" {setting-key value})
+     (fn [_] nil))))
+
 (defn load-models!
   "Загружает кэш каталога с сервера (без повторного запроса к Timeweb)."
   ([paint-fn]
@@ -15,8 +29,8 @@
      (api/pthen (api/get-edn "/api/models")
                 (fn [m]
                   (swap! st/!session assoc :models m :models-error nil
-                         :models-empty? (empty? (:stt m)))))
-     (fn [err]
+                         :models-empty? (st/models-stt-empty? m))))
+    (fn [err]
        (swap! st/!session assoc :models nil
               :models-error (if (string? err) err "Не удалось загрузить каталог моделей")
               :models-empty? false)))
@@ -41,7 +55,7 @@
                                               "Не удалось обновить каталог моделей")
                             :models-empty? false)
                      (swap! st/!session assoc :models body :models-error nil
-                            :models-empty? (empty? (:stt body)))))))
+                            :models-empty? (st/models-stt-empty? body))))))
     (fn [_]
       (swap! st/!session assoc :models nil
              :models-error "Не удалось обновить каталог моделей"
@@ -56,7 +70,8 @@
         models-err (:models-error @st/!session)
         models-loading? (:models-loading? @st/!session)
         models-empty? (:models-empty? @st/!session)
-        stt (or (:stt models) [])
+        stt (model-list models :stt)
+        llm (model-list models :llm)
         google (:google app)
         settings (:settings app)]
     [:div {:class ["flex" "flex-col" "h-full" "px-4" "py-3" "overflow-y-auto" "pb-24"]}
@@ -97,14 +112,19 @@
       [:select {:class ["w-full" "border" "rounded" "px-2" "py-2" "text-sm" "mb-2"]
                 :value (or (:stt-model settings) "")
                 :on {:change (fn [e]
-                              (let [v (.. e -target -value)]
-                                (st/swap-app! assoc-in [:composer :stt-model] v)
-                                (st/swap-app! assoc-in [:settings :stt-model] v)
-                                (api/pcatch
-                                 (api/post-edn-raw "/api/settings" {:stt-model v})
-                                 (fn [_] nil))))}}
+                              (save-model-setting! :stt-model (.. e -target -value)))}}
        [:option {:value ""} "—"]
        (for [m stt]
+         ^{:key (:id m)}
+         [:option {:value (:id m)}
+          (str (:id m) " (" (rub-per-token (:cost-in m)) ")")])]
+      [:label {:class ["block" "text-sm" "mb-1" "mt-2"]} "Модель чата"]
+      [:select {:class ["w-full" "border" "rounded" "px-2" "py-2" "text-sm" "mb-2"]
+                :value (or (:llm-model settings) "")
+                :on {:change (fn [e]
+                              (save-model-setting! :llm-model (.. e -target -value)))}}
+       [:option {:value ""} "—"]
+       (for [m llm]
          ^{:key (:id m)}
          [:option {:value (:id m)}
           (str (:id m) " (" (rub-per-token (:cost-in m)) ")")])]]

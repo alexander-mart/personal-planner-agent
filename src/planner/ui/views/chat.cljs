@@ -119,20 +119,54 @@
                  (:title c)])
               [[:p {:class ["text-sm" "text-muted-foreground"]} "Чатов пока нет"]]))]]))
 
+(defn- clear-transcribing!
+  [paint-fn]
+  (st/swap-app! assoc-in [:composer :transcribing?] false)
+  (paint-fn))
+
 (defn- stop-and-transcribe!
-  [app paint-fn]
+  [paint-fn]
   (audio/stop-recording!
    (fn [blob]
-     (let [model (or (get-in app [:composer :stt-model])
-                     (get-in app [:settings :stt-model]))
-           ok (fn [res]
-                (st/swap-app! update-in [:composer :text] str (:text res) " ")
-                (paint-fn))
-           err (fn [e]
-                 (st/swap-app! assoc :error e)
-                 (paint-fn))]
-       (audio/transcribe-blob! blob model ok err)))
+     (if (zero? (.-size blob))
+       (do
+         (st/swap-app! assoc :error "Не удалось прочитать запись")
+         (clear-transcribing! paint-fn))
+       (let [model (or (get-in @st/!session [:app :composer :stt-model])
+                       (get-in @st/!session [:app :settings :stt-model]))
+             ok (fn [res]
+                  (st/swap-app! update-in [:composer :text] str (:text res) " ")
+                  (clear-transcribing! paint-fn))
+             err (fn [e]
+                   (st/swap-app! assoc :error e)
+                   (clear-transcribing! paint-fn))]
+         (audio/transcribe-blob! blob model ok err))))
    paint-fn))
+
+(defn- record-toggle!
+  [paint-fn]
+  (let [composer (get-in @st/!session [:app :composer])]
+    (cond
+      (:transcribing? composer) nil
+      (audio/recording?) (stop-and-transcribe! paint-fn)
+      :else (audio/start-recording!
+             (fn [err]
+               (st/swap-app! assoc :error err)
+               (paint-fn))
+             paint-fn))))
+
+(defn- model-list [models k]
+  (when models
+    (or (get models k) (get models (name k)) [])))
+
+(defn- save-llm-model!
+  [value paint-fn]
+  (st/swap-app! assoc-in [:settings :llm-model] value)
+  (when (seq value)
+    (api/pcatch
+     (api/put-edn-raw "/api/settings" {:llm-model value})
+     (fn [_] nil)))
+  (paint-fn))
 
 (defn- post-chat-with-id!
   [chat-id text opts]
@@ -202,22 +236,33 @@
                               (st/swap-app! assoc-in [:composer :text] (.. e -target -value))
                               (paint-fn))}}]
     [:div {:class ["flex" "flex-wrap" "items-center" "gap-2" "mt-2"]}
-     (if (get-in app [:composer :recording?])
-       [:button {:class ["text-sm" "px-3" "py-2" "rounded" "bg-red-600" "text-white"]
-                 :on {:click (fn [_] (stop-and-transcribe! app paint-fn))}}
-        (str "■ Стоп " (audio/format-sec (get-in app [:composer :recording-sec] 0)))]
-       [:button {:class ["text-sm" "px-3" "py-2" "rounded" "border"]
-                 :on {:click (fn [_]
-                               (audio/start-recording!
-                                (fn [err]
-                                  (st/swap-app! assoc :error err)
-                                  (paint-fn))
-                                paint-fn))}}
-        "🎤 Запись"])
-     [:span {:class ["text-xs" "text-muted-foreground" "flex-1"]}
+     (let [composer (:composer app)
+           transcribing? (:transcribing? composer)
+           recording? (or (audio/recording?) (:recording? composer))
+           sec (if (audio/recording?)
+                 (audio/recording-sec)
+                 (get-in composer [:recording-sec] 0))]
+       [:button {:class ["text-sm" "px-3" "py-2" "rounded"
+                         (if recording? ["bg-red-600" "text-white"] ["border"])]
+                 :disabled transcribing?
+                 :on {:click (fn [_] (record-toggle! paint-fn))}}
+        (cond
+          transcribing? "Распознаю…"
+          recording? (str "■ Стоп " (audio/format-sec sec))
+          :else "🎤 Запись")])
+     [:span {:class ["text-xs" "text-muted-foreground"]}
       (str "STT: " (or (get-in app [:composer :stt-model])
                        (get-in app [:settings :stt-model])
                        "—"))]
+     [:select {:class ["text-xs" "border" "rounded" "px-1" "py-1" "max-w-[10rem]"]
+               :value (or (get-in app [:settings :llm-model]) "")
+               :on {:change (fn [e]
+                              (save-llm-model! (.. e -target -value) paint-fn))}}
+      [:option {:value ""} "—"]
+      (for [m (model-list (:models @st/!session) :llm)]
+        ^{:key (:id m)}
+        [:option {:value (:id m)} (:id m)])]
+     [:span {:class ["flex-1"]}]
      [:button {:class ["text-sm" "px-4" "py-2" "rounded" "bg-primary" "text-primary-foreground"
                        (when (:chat-streaming? @st/!session) "opacity-50")]
                :disabled (:chat-streaming? @st/!session)

@@ -1,0 +1,64 @@
+{
+  "models": [
+    {
+      "model_name": "openai/gpt-4o-mini",
+      "type": "llm",
+      "is_stopped": false,
+      "parameter_values": {
+        "cost_in": 0.00001,
+        "cost_out": 0.00003,
+        "cost_cache_read": 0.0,
+        "cost_cache_write": 0.0
+      },
+      "price_tiers": []
+    },
+    {
+      "model_name": "openai/gpt-4o-mini-transcribe",
+      "type": "stt",
+      "is_stopped": false,
+      "parameter_values": {
+        "cost_in": 0.00002,
+        "cost_out": 0.0,
+        "cost_cache_read": 0.0,
+        "cost_cache_write": 0.0
+      },
+      "price_tiers": []
+    },
+    {
+      "model_name": "timeweb/whisper-large-v3",
+      "type": "hosted-stt",
+      "is_stopped": false,
+      "parameter_values": {
+        "cost_in": 0.00001,
+        "cost_out": 0.0,
+        "cost_cache_read": 0.0,
+        "cost_cache_write": 0.0
+      },
+      "price_tiers": []
+    },
+    {
+      "model_name": "openai/stopped-stt",
+      "type": "stt",
+      "is_stopped": true,
+      "parameter_values": {
+        "cost_in": 1.0,
+        "cost_out": 0.0,
+        "cost_cache_read": 0.0,
+        "cost_cache_write": 0.0
+      },
+      "price_tiers": []
+    },
+    {
+      "model_name": "openai/tts-1",
+      "type": "tts",
+      "is_stopped": false,
+      "parameter_values": {
+        "cost_in": 0.00005,
+        "cost_out": 0.0,
+        "cost_cache_read": 0.0,
+        "cost_cache_write": 0.0
+      },
+      "price_tiers": []
+    }
+  ]
+}

@@ -50,6 +50,19 @@
                     (let [parsed (when (seq text) (reader/read-string text))]
                       #js {:status (.-status resp) :body parsed}))))))
 
+(defn put-edn-raw
+  "Returns {:status n :body parsed-or-nil}."
+  [url body]
+  (pthen (js/fetch url (clj->js {:method "PUT"
+                                  :credentials "include"
+                                  :headers (headers-edn)
+                                  :body (pr-str body)}))
+         (fn [resp]
+           (pthen (.text resp)
+                  (fn [text]
+                    (let [parsed (when (seq text) (reader/read-string text))]
+                      #js {:status (.-status resp) :body parsed}))))))
+
 (defonce !event-source (atom nil))
 
 (defn close-events!

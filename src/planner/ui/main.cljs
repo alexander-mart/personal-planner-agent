@@ -1,6 +1,7 @@
 (ns planner.ui.main
   (:require [cljs.reader :as reader]
             [planner.ui.api :as api]
+            [planner.ui.audio :as audio]
             [planner.ui.shell :as shell]
             [planner.ui.state :as st]
             [planner.ui.theme :as theme]
@@ -44,17 +45,23 @@
 (defn- on-sse-event [ev data]
   (case ev
     :hello (let [local-theme (theme/read-theme)
+                 local-text (get-in @st/!session [:app :composer :text])
                  app (-> data
                          (assoc :theme local-theme)
                          (assoc-in [:sse :connected?] true))]
              (theme/apply-theme! local-theme)
              (st/set-app! app)
+             (when (audio/recording?)
+               (st/swap-app! assoc-in [:composer :recording?] true)
+               (st/swap-app! assoc-in [:composer :recording-sec] (audio/recording-sec)))
+             (when (seq (str local-text))
+               (st/swap-app! assoc-in [:composer :text] local-text))
              (swap! st/!session assoc :screen :app)
              (api/pcatch
               (api/pthen (api/get-edn "/api/models")
                          (fn [m]
                            (swap! st/!session assoc :models m
-                                  :models-empty? (empty? (:stt m)))))
+                                  :models-empty? (st/models-stt-empty? m))))
               (fn [_] nil)))
     :delta (st/merge-app! data)
     nil)

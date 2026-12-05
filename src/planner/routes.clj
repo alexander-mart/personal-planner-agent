@@ -106,7 +106,7 @@
      :settings-get (fn [_]
                      (response (db/settings->app-map datasource config)))
      :settings-put (fn [req]
-                    (let [body (or (:body-params req) (:body req) {})]
+                    (let [body (body-map req)]
                       (when-let [v (or (:llm-model body) (get body "llm-model"))]
                         (store/upsert-setting! datasource :llm_model v))
                       (when-let [v (or (:stt-model body) (get body "stt-model"))]
@@ -166,7 +166,9 @@
       ;; stage-3
       ["/api/models" {:get (guard (:models h))}]
       ["/api/models/refresh" {:post (guard (:models-refresh h))}]
-      ["/api/settings" {:get (guard (:settings-get h)) :put (guard (:settings-put h))}]
+      ["/api/settings" {:get (guard (:settings-get h))
+                        :put (guard (:settings-put h))
+                        :post (guard (:settings-put h))}]
       ["/api/usage" {:get (guard (:usage h))}]
       ["/api/usage/reset" {:post (guard (:usage-reset h))}]
       ["/api/chats" {:get (guard (:chats-list h)) :post (guard (:chats-create h))}]

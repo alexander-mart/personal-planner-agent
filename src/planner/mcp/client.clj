@@ -20,17 +20,18 @@
 (defn- ensure-plumcp!
   []
   (when-not @plumcp-loaded?
-    (when-not (jdk21+?)
-      (throw (ex-info "PluMCP требует JDK 21+" {:java (System/getProperty "java.version")})))
     (require '[plumcp.core.api.entity-support :as es]
              '[plumcp.core.api.mcp-client :as mcp]
              '[plumcp.core.client.stdio-client-transport :as stdio])
     (reset! plumcp-loaded? true)))
 
-(defn- plumcp-ns [sym]
+(defn- plumcp-var [qualified-sym]
   (ensure-plumcp!)
-  (require sym)
-  (resolve sym))
+  (let [ns-sym (symbol (namespace qualified-sym))
+        var-sym (symbol (name qualified-sym))]
+    (require ns-sym)
+    (or (ns-resolve ns-sym var-sym)
+        (throw (ex-info "PluMCP var not found" {:sym qualified-sym})))))
 
 (defn- env-signature [env]
   (pr-str (sort env)))
@@ -50,17 +51,19 @@
 
 (defn- start-client!
   [id command-tokens env]
-  (let [stdio (plumcp-ns 'plumcp.core.client.stdio-client-transport/run-command)
-        make-client (plumcp-ns 'plumcp.core.api.mcp-client/make-client)
-        init! (plumcp-ns 'plumcp.core.api.mcp-client/initialize-and-notify!)
-        make-info (plumcp-ns 'plumcp.core.api.entity-support/make-info)
+  (when-not (jdk21+?)
+    (throw (ex-info "PluMCP требует JDK 21+" {:java (System/getProperty "java.version")})))
+  (let [stdio (plumcp-var 'plumcp.core.client.stdio-client-transport/run-command)
+        make-mcp-client (plumcp-var 'plumcp.core.api.mcp-client/make-mcp-client)
+        init! (plumcp-var 'plumcp.core.api.mcp-client/initialize-and-notify!)
+        make-info (plumcp-var 'plumcp.core.api.entity-support/make-info)
         transport (stdio {:command-tokens command-tokens
                           :env env
                           :on-stderr-text (fn [line]
                                             (println (str "[MCP " id " stderr] " line)))
                           :on-server-exit (fn [code]
                                             (println (str "[MCP " id " exit] " code)))})
-        client (make-client {:info (make-info (str "planner-" (name id)) "0.0.1")
+        client (make-mcp-client {:info (make-info (str "planner-" (name id)) "0.0.1")
                              :client-transport transport
                              :print-banner? false
                              :run-list-notifier? false})]
@@ -114,7 +117,7 @@
     (throw (ex-info "Google not connected" {:code :conflict})))
   (let [mcp-name (get filter/spec->mcp spec-tool-name spec-tool-name)
         client (pick-client mcp-name)
-        call-tool (plumcp-ns 'plumcp.core.api.mcp-client/call-tool)]
+        call-tool (plumcp-var 'plumcp.core.api.mcp-client/call-tool)]
     (when-not client
       (throw (ex-info "Unknown tool server" {:tool spec-tool-name})))
     (let [wire-args (into {}
@@ -128,7 +131,7 @@
 (defn list-all-tools
   [ds cfg]
   (when (ensure-started! ds cfg)
-    (let [list-tools (plumcp-ns 'plumcp.core.api.mcp-client/list-tools)]
+    (let [list-tools (plumcp-var 'plumcp.core.api.mcp-client/list-tools)]
       (concat
        (or (some-> (:calendar @pool) (list-tools {:on-jsonrpc-response-error-throw! true})
                    :tools)
@@ -166,4 +169,8 @@
         (catch Exception e
           {:error (.getMessage e)})))
     (list-filtered-tools [_]
-      (filter/filter-tools (or (list-all-tools ds cfg) [])))))
+      (try
+        (filter/filter-tools (or (list-all-tools ds cfg) []))
+        (catch Exception e
+          (println (str "[MCP list-tools] " (.getMessage e)))
+          [])))))
