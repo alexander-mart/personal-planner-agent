@@ -21,7 +21,7 @@ COPY public ./public
 
 RUN npm install \
     && npm run css:build \
-    && npx shadow-cljs release app \
+    && clojure -M:dev -m shadow.cljs.devtools.cli release app \
     && clojure -T:build uber
 
 ENV PORT=3000
