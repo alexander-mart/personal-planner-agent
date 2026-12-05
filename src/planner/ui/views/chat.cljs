@@ -128,7 +128,7 @@
   [paint-fn]
   (audio/stop-recording!
    (fn [blob]
-     (if (zero? (.-size blob))
+     (if (zero? (or (aget blob "size") 0))
        (do
          (st/swap-app! assoc :error "Не удалось прочитать запись")
          (clear-transcribing! paint-fn))

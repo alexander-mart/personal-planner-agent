@@ -2,7 +2,7 @@
   (:require [planner.ui.api :as api]
             [planner.ui.state :as st]))
 
-(def !recording
+(defonce !recording
   (atom {:recorder nil
          :stream nil
          :chunks []
@@ -18,16 +18,23 @@
   []
   (:recording-sec @!recording))
 
+(defn- js-get
+  "Строковый доступ: в release `:advanced` точечные свойства переименовываются."
+  [o k]
+  (when (some? o)
+    (aget o k)))
+
 (defn- pick-mime
   []
-  (some (fn [t]
-          (when (.isTypeSupported js/MediaRecorder t) t))
-        ["audio/webm;codecs=opus" "audio/webm" "audio/mp4"]))
+  (when (exists? js/MediaRecorder)
+    (some (fn [t]
+            (when (.isTypeSupported js/MediaRecorder t) t))
+          ["audio/webm;codecs=opus" "audio/webm" "audio/mp4"])))
 
 (defn- stop-tracks!
   [stream]
   (when stream
-    (.forEach (.-getTracks stream) #(.stop %))))
+    (.forEach (.getTracks stream) (fn [track] (.stop track)))))
 
 (defn- stop-timer!
   []
@@ -62,16 +69,13 @@
           (when-not @fired?
             (reset! fired? true)
             (let [chunks (:chunks @!recording)
-                  mime (cond
-                         (and recorder (seq (.-mimeType recorder)))
-                         (.-mimeType recorder)
-                         :else "audio/webm")
+                  mime (or (js-get recorder "mimeType") "audio/webm")
                   blob (js/Blob. (clj->js (vec chunks)) #js {:type mime})
                   s (or stream (:stream @!recording))]
               (stop-tracks! s)
               (clear-recording-state!)
               (cb blob))))]
-    (if (and recorder (= "recording" (.-state recorder)))
+    (if (and recorder (= "recording" (js-get recorder "state")))
       (do
         (.addEventListener recorder "stop" (fn [_] (finish!)) #js {:once true})
         (try
@@ -87,10 +91,10 @@
 (defn start-recording!
   [on-error on-paint]
   (when-not (:recording? @!recording)
-    (if-not (.-mediaDevices js/navigator)
+    (if-not (js-get js/navigator "mediaDevices")
       (on-error "MediaRecorder недоступен в этом браузере")
       (api/pcatch
-       (api/pthen (.getUserMedia (.-mediaDevices js/navigator) #js {:audio true})
+       (api/pthen (.getUserMedia (js-get js/navigator "mediaDevices") #js {:audio true})
                   (fn [stream]
                     (try
                       (let [mime (pick-mime)
@@ -101,8 +105,9 @@
                                :recording? true :recording-sec 0)
                         (.addEventListener rec "dataavailable"
                                            (fn [e]
-                                             (when (pos? (.-size (.-data e)))
-                                               (swap! !recording update :chunks conj (.-data e)))))
+                                             (let [data (js-get e "data")]
+                                               (when (and data (pos? (or (js-get data "size") 0)))
+                                                 (swap! !recording update :chunks conj data)))))
                         (.addEventListener rec "error"
                                            (fn [_]
                                              (stop-tracks! stream)
@@ -121,10 +126,10 @@
                         (stop-tracks! stream)
                         (clear-recording-state!)
                         (st/swap-app! assoc-in [:composer :recording?] false)
-                        (on-error (str "Микрофон: " (.-message err)))
+                        (on-error (str "Микрофон: " (or (js-get err "message") err)))
                         (when on-paint (on-paint))))))
        (fn [err]
-         (on-error (str "Микрофон: " (.-message err))))))))
+         (on-error (str "Микрофон: " (or (js-get err "message") err))))))))
 
 (defn transcribe-blob!
   [blob model on-ok on-err]
