@@ -4,10 +4,14 @@
             [muuntaja.core :as m]
             [muuntaja.middleware :as muuntaja-mw]
             [org.httpkit.server :refer [with-channel send! open?]]
+            [planner.api.calendar :as calendar-api]
+            [planner.api.google-auth :as google-auth]
+            [planner.api.tasks :as tasks-api]
             [planner.auth :as auth]
             [planner.state :as state]
             [reitit.ring :as ring]
             [ring.middleware.cookies :refer [wrap-cookies]]
+            [ring.middleware.params :refer [wrap-params]]
             [ring.util.response :refer [response status content-type]])
   (:import [java.util.concurrent TimeUnit]))
 
@@ -22,6 +26,26 @@
 
 (defn- no-content []
   (status (response nil) 204))
+
+(defn- body-map [req]
+  (let [b (or (:body-params req) (:body req))]
+    (cond
+      (map? b) b
+      (string? b) (try (read-string b) (catch Exception _ {}))
+      :else {})))
+
+(defn- api-result->response [{:keys [status body headers]}]
+  (cond-> (response body)
+    status (status status)
+    headers (update :headers merge headers)))
+
+(defn- with-api [ctx handler]
+  (fn [req]
+    (api-result->response
+     (handler (assoc req
+                     :datasource (:datasource ctx)
+                     :config (:config ctx)
+                     :body (body-map req))))))
 
 (defn- sse-chunk [event data]
   (str "event: " (name event) "\n"
@@ -74,15 +98,16 @@
       ["/api/state" {:get (guard (:app-state h))}]
       ["/api/events" {:get (guard (:events h))}]
       ;; stage-2
-      ["/api/auth/google/login" {:get (stub "stage-2")}]
-      ["/api/auth/google/callback" {:get (stub "stage-2")}]
-      ["/api/auth/google/status" {:get (stub "stage-2")}]
-      ["/api/auth/google/disconnect" {:post (stub "stage-2")}]
-      ["/api/tasklists" {:get (stub "stage-2")}]
-      ["/api/tasks" {:get (stub "stage-2") :post (stub "stage-2")}]
-      ["/api/tasks/:id/complete" {:post (stub "stage-2")}]
-      ["/api/tasks/:id" {:patch (stub "stage-2")}]
-      ["/api/calendar" {:get (stub "stage-2")}]
+      ["/api/auth/google/login" {:get (guard (with-api ctx google-auth/login-handler))}]
+      ["/api/auth/google/callback" {:get (with-api ctx google-auth/callback-handler)}]
+      ["/api/auth/google/status" {:get (guard (with-api ctx google-auth/status-handler))}]
+      ["/api/auth/google/disconnect" {:post (guard (with-api ctx google-auth/disconnect-handler))}]
+      ["/api/tasklists" {:get (guard (with-api ctx tasks-api/list-tasklists-handler))}]
+      ["/api/tasks" {:get (guard (with-api ctx tasks-api/list-tasks-handler))
+                    :post (guard (with-api ctx tasks-api/create-task-handler))}]
+      ["/api/tasks/:id/complete" {:post (guard (with-api ctx tasks-api/complete-task-handler))}]
+      ["/api/tasks/:id" {:patch (guard (with-api ctx tasks-api/patch-task-handler))}]
+      ["/api/calendar" {:get (guard (with-api ctx calendar-api/list-calendar-handler))}]
       ;; stage-3
       ["/api/models" {:get (stub "stage-3")}]
       ["/api/settings" {:get (stub "stage-3") :put (stub "stage-3")}]
@@ -98,6 +123,7 @@
 (defn wrap-defaults
   [handler muuntaja]
   (-> handler
+      wrap-params
       wrap-cookies
       (muuntaja-mw/wrap-format muuntaja)))
 

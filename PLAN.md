@@ -38,12 +38,12 @@
 
 Старт только после мержа этапа 1 в `main`. Ветка worktree, например `stage-2-mcp`.
 
-- [ ] Web OAuth: `GET /api/auth/google/login`, `GET /api/auth/google/callback`, `POST /api/auth/google/disconnect`, `GET /api/auth/google/status`.
-- [ ] Токены в таблице `google_credentials` и файл `GOOGLE_TOKENS_PATH`. Рестарт MCP-процессов после обновления токена.
-- [ ] PluMCP `0.4.0-alpha2`, STDIO: `pnpx -y @cocal/google-calendar-mcp` и `pnpx -y mcp-google-tasks`. JSON-модуль PluMCP — по README библиотеки, не выдумывать namespace.
-- [ ] Фильтр `tools/list`: белый список и ужатие описаний до одной фразы. Оценка токенов отфильтрованного JSON `< 600`. Имена тулов, которых нет у сервера, сопоставить и записать фактические имена в `docs/CONTEXT.md`. Новые мутирующие тулы не добавлять.
-- [ ] REST вкладок «Задачи» и «Календарь» из `docs/CONTEXT.md`. Прямое действие пользователя в UI вызывает MCP сразу; агентские мутации сюда не входят.
-- [ ] Тест сжатия MCP-схем на фикстуре `tools/list` (без живого Google).
+- [x] Web OAuth: `GET /api/auth/google/login`, `GET /api/auth/google/callback`, `POST /api/auth/google/disconnect`, `GET /api/auth/google/status`.
+- [x] Токены в таблице `google_credentials` и файл `GOOGLE_TOKENS_PATH`. Рестарт MCP-процессов после обновления токена.
+- [x] PluMCP `0.4.0-alpha2`, STDIO: `pnpx -y @cocal/google-calendar-mcp` и `pnpx -y mcp-google-tasks`. JSON-модуль PluMCP — по README библиотеки, не выдумывать namespace.
+- [x] Фильтр `tools/list`: белый список и ужатие описаний до одной фразы. Оценка токенов отфильтрованного JSON `< 600`. Имена тулов, которых нет у сервера, сопоставить и записать фактические имена в `docs/CONTEXT.md`. Новые мутирующие тулы не добавлять.
+- [x] REST вкладок «Задачи» и «Календарь» из `docs/CONTEXT.md`. Прямое действие пользователя в UI вызывает MCP сразу; агентские мутации сюда не входят.
+- [x] Тест сжатия MCP-схем на фикстуре `tools/list` (без живого Google).
 
 Критерий: тесты фильтра зелёные. Живой Google проверяется вручную после OAuth и не блокирует коммит, если нет клиентских ключей.
 

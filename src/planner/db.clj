@@ -67,3 +67,41 @@
                                  (:cache-ttl-sec cfg))
    :usage {:today {:rub 0.0 :stt-rub 0.0 :llm-rub 0.0 :jev-rub 0.0 :tokens 0}
            :month {:rub 0.0 :tokens 0}}})
+
+(defn- row->google-creds
+  [row]
+  (when row
+    {:access-token (:access_token row)
+     :refresh-token (:refresh_token row)
+     :expires-at (:expires_at row)
+     :email (:email row)
+     :scope (:scope row)}))
+
+(defn get-google-credentials
+  [ds]
+  (row->google-creds
+   (jdbc/execute-one! ds
+                      ["SELECT access_token, refresh_token, expires_at, email, scope
+                        FROM google_credentials WHERE id = 1"]
+                      {:builder-fn rs/as-unqualified-maps})))
+
+(defn save-google-credentials!
+  [ds {:keys [access-token refresh-token expires-at email scope]}]
+  (let [updated-at (now-iso)]
+    (jdbc/execute! ds
+                   ["INSERT INTO google_credentials
+                     (id, access_token, refresh_token, expires_at, email, scope, updated_at)
+                     VALUES (1, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT(id) DO UPDATE SET
+                       access_token = excluded.access_token,
+                       refresh_token = excluded.refresh_token,
+                       expires_at = excluded.expires_at,
+                       email = excluded.email,
+                       scope = excluded.scope,
+                       updated_at = excluded.updated_at"
+                    access-token refresh-token expires-at email scope updated-at])
+    (get-google-credentials ds)))
+
+(defn delete-google-credentials!
+  [ds]
+  (jdbc/execute! ds ["DELETE FROM google_credentials WHERE id = 1"]))
