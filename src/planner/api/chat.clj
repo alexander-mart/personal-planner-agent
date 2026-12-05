@@ -13,6 +13,17 @@
 
 (defn- new-id [] (str (UUID/randomUUID)))
 
+(defn- request-body-map
+  "EDN/JSON body как map — muuntaja не всегда кладёт application/edn в :body-params."
+  [req]
+  (let [b (or (:body-params req) (:body req))]
+    (cond
+      (map? b) b
+      (string? b) (try (read-string b) (catch Exception _ {}))
+      (instance? java.io.InputStream b)
+      (try (read-string (slurp b)) (catch Exception _ {}))
+      :else {})))
+
 (defn- sse-send! [ch event data]
   (when (open? ch)
     (send! ch (events/sse-chunk event data) false)))
@@ -146,7 +157,7 @@
 
 (defn handle-chat-sse
   [ctx req]
-  (let [body (or (:body-params req) (:body req) {})
+  (let [body (request-body-map req)
         chat-id (or (:chat-id body) (get body "chat-id"))
         text (or (:text body) (get body "text"))
         on-cache-expired (some-> (or (:on-cache-expired body) (get body "on-cache-expired")) keyword)

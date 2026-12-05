@@ -18,7 +18,7 @@
   (swap! st/!session update-in [:app :composer :recording-sec] inc))
 
 (defn stop-recording!
-  [cb]
+  [cb on-paint]
   (stop-timer!)
   (when-let [rec !recorder]
     (set! (.-onstop rec)
@@ -29,11 +29,12 @@
                 (.forEach (.-getTracks !stream) #(.stop %))
                 (set! !stream nil))
               (st/swap-app! assoc-in [:composer :recording?] false)
+              (when on-paint (on-paint))
               (cb blob))))
     (.stop rec)))
 
 (defn start-recording!
-  [on-error]
+  [on-error on-paint]
   (if-not (.-mediaDevices js/navigator)
     (on-error "MediaRecorder недоступен в этом браузере")
     (.catch
@@ -50,7 +51,11 @@
                 (.start rec)
                 (st/swap-app! assoc-in [:composer :recording?] true)
                 (st/swap-app! assoc-in [:composer :recording-sec] 0)
-                (set! !timer (.setInterval js/window tick-recording! 1000)))))
+                (when on-paint (on-paint))
+                (set! !timer (.setInterval js/window
+                                           #(do (tick-recording!)
+                                                (when on-paint (on-paint)))
+                                           1000)))))
      (fn [err]
        (on-error (str "Микрофон: " (.-message err)))))))
 
