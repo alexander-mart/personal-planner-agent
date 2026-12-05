@@ -1,6 +1,6 @@
 # CONTEXT — контракты Personal Planner Agent
 
-Состояние на этап 0: кода приложения ещё нет. Ниже — контракт, от которого не отходят этапы 1–5. Если реализация вынуждена от него отойти, воркер останавливается и спрашивает оркестратора.
+Ниже — контракт, от которого не отходят этапы 1–5. Если реализация вынуждена от него отойти, воркер останавливается и спрашивает оркестратора.
 
 Спецификация: `docs/SPEC-agent-personal-planner-mvp-v0.0.1.md`. План: `PLAN.md`.
 
@@ -19,7 +19,7 @@
 
 ## Окружение
 
-Читать из процесса (файл `.env` подхватывает локальный запуск, в образ переменные приходят снаружи). Имена только из `.env.example`:
+Читать из процесса (файл `.env` подхватывает локальный запуск через простой парсер в `planner.config/load-config`; в образ переменные приходят снаружи). Имена только из `.env.example`:
 
 - `PORT` — HTTP, по умолчанию `3000`.
 - `APP_ENV` — `production` или `development`.
@@ -281,12 +281,21 @@ Cookie сессии: имя `planner_session`. Значение — `expiry-epoc
 
 Тесты этапа 1: `test/planner/auth_test.clj`, `test/planner/db_test.clj`. Этап 2: `test/planner/mcp/filter_test.clj`. Этап 3: `test/planner/ai/budget_test.clj`, `usage_test.clj`, `actions_test.clj`.
 
-Запуск, когда каркас появится: `clojure -M:test`, `npx shadow-cljs compile app`, сервер `clojure -M -m planner.server`.
+### Запуск и проверки (этап 1)
+
+```bash
+clojure -M:test
+npm install --legacy-peer-deps && npm run css:build
+# JDK 21: npx shadow-cljs compile app; JDK 17: npm run cljs:compile
+clojure -M:dev -m shadow.cljs.devtools.cli compile app
+export DATA_DIR=./data DB_PATH=./data/app.db APP_AUTH_SECRET=your_secret
+mkdir -p data && clojure -M -m planner.server
+```
 
 ## Что уже реализовано
 
-Ничего, кроме документов `SPEC.md`, `PLAN.md`, `docs/CONTEXT.md`. Код, тесты и Dockerfile — этап 1.
+Этап 1: `deps.edn`, `build.clj`, `shadow-cljs.edn`, Tailwind (`package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`), `Dockerfile`, полная миграция `resources/migrations/001_init.sql`, модули `src/planner/{config,db,auth,state,routes,server}.clj`, UI `src/planner/ui/main.cljs` и `public/index.html`, тесты `test/planner/{auth,db}_test.clj`. Живые эндпоинты stage-1; stage-2…4 — HTTP 501 `{:error {:code :not-implemented :message "stage-N"}}`.
 
 ## Следующий шаг
 
-Оркестратор запускает воркер этапа 1. Этапы 2–4 не стартуют, пока каркас не в `main`.
+Этап 2 после мержа этапа 1 в `main`: Google OAuth, PluMCP, REST задач и календаря — см. `PLAN.md`.

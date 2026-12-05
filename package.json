@@ -1,0 +1,17 @@
+{
+  "name": "personal-planner-agent",
+  "private": true,
+  "scripts": {
+    "css:build": "tailwindcss -i ./public/css/input.css -o ./public/css/output.css",
+    "css:watch": "tailwindcss -i ./public/css/input.css -o ./public/css/output.css --watch",
+    "cljs:compile": "clojure -M:dev -m shadow.cljs.devtools.cli compile app"
+  },
+  "dependencies": {
+    "shadow-cljs": "2.25.10"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49"
+  }
+}

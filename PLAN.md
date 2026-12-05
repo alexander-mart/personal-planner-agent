@@ -6,7 +6,7 @@
 
 Каждый воркер перед началом читает `SPEC.md`, `docs/CONTEXT.md` и этот файл. После задачи обновляет `docs/CONTEXT.md` (что реально появилось, как запустить тесты, ограничения) и отмечает здесь свои пункты `- [x]`. Коммитит в ветке своего worktree. В `main` мержит оркестратор. Не пушить, не трогать `.env`, не коммитить `*.db`.
 
-Проверки перед коммитом кода: `clojure -M:test` зелёный, `npx shadow-cljs compile app` без ошибок. Пока нет `deps.edn`, эти команды не запускаются.
+Проверки перед коммитом кода: `clojure -M:test` зелёный, `npx shadow-cljs compile app` без ошибок (на JDK 21; локально допустим `npm run cljs:compile` на JDK 17).
 
 ## Этап 0. Планирование
 
@@ -18,19 +18,19 @@
 
 Воркер делает только этот этап. Чужие секции роутов и вкладки UI не реализует.
 
-- [ ] `deps.edn` с алиасами `:test` и `:build`, `build.clj` (`uber`), Java 21.
-- [ ] `shadow-cljs.edn`: сборка `:app` → `public/js/main.js`, init `planner.ui.main/init`.
-- [ ] Tailwind: `package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`. Скрипт CSS, который пишет `public/css/output.css` (файл в `.gitignore`).
-- [ ] `src/planner/config.clj` — чтение переменных из `docs/CONTEXT.md` (раздел «Окружение»).
-- [ ] `src/planner/db.clj` + `resources/migrations/001_init.sql` — полная схема из `docs/CONTEXT.md`, применение при старте.
-- [ ] `src/planner/auth.clj` — cookie `planner_session`, проверка `APP_AUTH_SECRET`.
-- [ ] `src/planner/server.clj` — http-kit, порт `PORT` (3000), раздача `public/`, API.
-- [ ] `src/planner/routes.clj` — секции `stage-1` … `stage-4`, как в `docs/CONTEXT.md`. Чужие секции — заглушки `501 {:error {:code :not-implemented}}`.
-- [ ] `POST /api/login`, `POST /api/logout`, `GET /api/health` (без cookie), `GET /api/state`, `GET /api/events` (SSE: `hello` + периодический `ping`).
-- [ ] Минимальный Replicant: `public/index.html` (`#app`), `src/planner/ui/main.cljs` — форма входа и шапка «AI Planner» после входа. Тема пока только класс-заготовка.
-- [ ] Unit-тесты: здоровье без cookie; неверный пароль → 401; верный пароль ставит cookie; `/api/state` без cookie → 401; миграция создаёт все таблицы.
-- [ ] `Dockerfile`: OpenJDK 21, Node.js 22, pnpm/pnpx, `shadow-cljs release app`, `clojure -T:build uber`, `EXPOSE 3000`, каталог `/data`. Образ на этом этапе собирается. Smoke внутри Dokploy — этап 5.
-- [ ] `clojure -M:test` и `npx shadow-cljs compile app` зелёные. В `docs/CONTEXT.md` — список файлов и команда запуска.
+- [x] `deps.edn` с алиасами `:test` и `:build`, `build.clj` (`uber`), Java 21.
+- [x] `shadow-cljs.edn`: сборка `:app` → `public/js/main.js`, init `planner.ui.main/init`.
+- [x] Tailwind: `package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`. Скрипт CSS, который пишет `public/css/output.css` (файл в `.gitignore`).
+- [x] `src/planner/config.clj` — чтение переменных из `docs/CONTEXT.md` (раздел «Окружение»).
+- [x] `src/planner/db.clj` + `resources/migrations/001_init.sql` — полная схема из `docs/CONTEXT.md`, применение при старте.
+- [x] `src/planner/auth.clj` — cookie `planner_session`, проверка `APP_AUTH_SECRET`.
+- [x] `src/planner/server.clj` — http-kit, порт `PORT` (3000), раздача `public/`, API.
+- [x] `src/planner/routes.clj` — секции `stage-1` … `stage-4`, как в `docs/CONTEXT.md`. Чужие секции — заглушки `501 {:error {:code :not-implemented}}`.
+- [x] `POST /api/login`, `POST /api/logout`, `GET /api/health` (без cookie), `GET /api/state`, `GET /api/events` (SSE: `hello` + периодический `ping`).
+- [x] Минимальный Replicant: `public/index.html` (`#app`), `src/planner/ui/main.cljs` — форма входа и шапка «AI Planner» после входа. Тема пока только класс-заготовка.
+- [x] Unit-тесты: здоровье без cookie; неверный пароль → 401; верный пароль ставит cookie; `/api/state` без cookie → 401; миграция создаёт все таблицы.
+- [x] `Dockerfile`: OpenJDK 21, Node.js 22, pnpm/pnpx, `shadow-cljs release app`, `clojure -T:build uber`, `EXPOSE 3000`, каталог `/data`. Образ на этом этапе собирается. Smoke внутри Dokploy — этап 5.
+- [x] `clojure -M:test` и `npx shadow-cljs compile app` зелёные. В `docs/CONTEXT.md` — список файлов и команда запуска.
 
 Критерий: локальный запуск отдаёт страницу Replicant, закрытую паролем, и публичный `/api/health`.
 
