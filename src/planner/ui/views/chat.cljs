@@ -126,12 +126,12 @@
            err (fn [e]
                  (st/swap-app! assoc :error e)
                  (paint-fn))]
-       (audio/transcribe-blob! blob model ok err)))))
+       (audio/transcribe-blob! blob model ok err)))
+   paint-fn))
 
-(defn- send-chat!
-  [text opts]
-  (let [chat-id (get-in @st/!session [:app :chats :active-id])
-        on-cache (or (:pending-cache-choice @st/!session)
+(defn- post-chat-with-id!
+  [chat-id text opts]
+  (let [on-cache (or (:pending-cache-choice @st/!session)
                      (get opts :on-cache-expired))]
     (swap! st/!session assoc :chat-streaming? true :pending-cache-choice nil)
     (api/post-chat-stream!
@@ -156,6 +156,21 @@
          :network (st/swap-app! assoc :error "Сеть")
          nil)
        (paint!)))))
+
+(defn- send-chat!
+  [text opts]
+  (let [chat-id (get-in @st/!session [:app :chats :active-id])]
+    (if (seq (str chat-id))
+      (post-chat-with-id! chat-id text opts)
+      (-> (api/post-edn "/api/chats" {})
+          (.then (fn [chat]
+                   (st/swap-app! assoc-in [:chats :active-id] (:id chat))
+                   (st/swap-app! update-in [:chats :items]
+                                 (fn [items] (into (vec (or items [])) [chat])))
+                   (post-chat-with-id! (:id chat) text opts)))
+          (.catch (fn [_]
+                    (st/swap-app! assoc :error "Нет активного чата и не удалось создать новый")
+                    (paint!)))))))
 
 (defn view
   [app paint-fn]
@@ -190,7 +205,8 @@
                                (audio/start-recording!
                                 (fn [err]
                                   (st/swap-app! assoc :error err)
-                                  (paint-fn))))}}
+                                  (paint-fn))
+                                paint-fn))}}
         "🎤 Запись"])
      [:span {:class ["text-xs" "text-muted-foreground" "flex-1"]}
       (str "STT: " (or (get-in app [:composer :stt-model])
