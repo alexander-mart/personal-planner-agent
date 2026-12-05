@@ -5,6 +5,9 @@ RUN apt-get update \
     && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && npm install -g pnpm \
+    && curl -fsSL -o /tmp/linux-install.sh https://github.com/clojure/brew-install/releases/download/1.12.8.1686/linux-install.sh \
+    && bash /tmp/linux-install.sh --version 1.12.8.1686 \
+    && rm /tmp/linux-install.sh \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
