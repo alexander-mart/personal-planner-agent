@@ -372,8 +372,8 @@ mkdir -p data && clojure -M -m planner.server
 | **А** | Вход по паролю, OAuth Google, вкладки «Задачи»/«Календарь» — прямой REST→MCP; чат — черновики и Approve→MCP; STT в чате; PWA install + offline-оболочка. |
 | **Б** | Dokploy: образ из GitHub Actions, env из `.env.example`, volume `/data`, `GET /api/health`, HTTPS + cookie. |
 
-Оркестратор: smoke в Dokploy после push workflow, не на `pc`.
+Образ не собирать на `pc`. Smoke в Dokploy — после push и `workflow_dispatch` у `.github/workflows/docker.yml`.
 
 ## Следующий шаг
 
-Мерж этапа 5 в `main`, push и `workflow_dispatch` docker workflow — только с разрешения владельца.
+Склейка в `main` (`c46ac52`). Дальше только с разрешения владельца: push и ручной запуск Docker workflow, затем приёмка кейсов А и Б. Живой MCP — на JDK 21.
