@@ -20,8 +20,8 @@ const watchPrompt = [
   rules,
   "Подожди 8 секунд, затем посмотри последний прогон workflow .github/workflows/deploy.yml.",
   "Команда: gh run list --workflow deploy.yml --branch main --limit 1. Если прогон ещё идёт, дождись его через gh run watch <id> --exit-status.",
-  "Если файла deploy.yml ещё нет на origin/main, опроси origin раз в 20 секунд не дольше 15 минут. Пока его нет, ничего не правь.",
-  "Если за 15 минут workflow так и не появился, первая строка ответа: STATUS: missing.",
+  "Если файла deploy.yml ещё нет на origin/main, опроси origin раз в 20 секунд не дольше 30 минут. Сборку в соседнем worktree не перебивай и ничего не правь, пока workflow не появится.",
+  "Если за 30 минут workflow так и не появился, первая строка ответа: STATUS: missing.",
   "Если последний прогон завершился успехом: STATUS: success и укажи id прогона.",
   "Если прогон упал: STATUS: failure, id прогона и краткая причина из gh run view <id> --log-failed. Код не меняй.",
 ].join("\n");
