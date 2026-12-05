@@ -4,8 +4,10 @@
             [muuntaja.core :as m]
             [muuntaja.middleware :as muuntaja-mw]
             [org.httpkit.server :refer [with-channel send! open?]]
+            [planner.api.transcribe :as transcribe]
             [planner.auth :as auth]
             [planner.state :as state]
+            [ring.middleware.multipart-params :refer [wrap-multipart-params]]
             [reitit.ring :as ring]
             [ring.middleware.cookies :refer [wrap-cookies]]
             [ring.util.response :refer [response status content-type]])
@@ -93,12 +95,13 @@
       ["/api/actions/:id/approve" {:post (stub "stage-3")}]
       ["/api/actions/:id/reject" {:post (stub "stage-3")}]
       ;; stage-4
-      ["/api/transcribe" {:post (stub "stage-4")}]])))
+      ["/api/transcribe" {:post (guard (transcribe/handler ctx))}]])))
 
 (defn wrap-defaults
   [handler muuntaja]
   (-> handler
       wrap-cookies
+      wrap-multipart-params
       (muuntaja-mw/wrap-format muuntaja)))
 
 (defn- mime-type [uri]
@@ -109,6 +112,8 @@
     (str/ends-with? uri ".html") "text/html; charset=utf-8"
     (str/ends-with? uri ".svg") "image/svg+xml"
     (str/ends-with? uri ".png") "image/png"
+    (str/ends-with? uri ".webmanifest") "application/manifest+json"
+    (= uri "/manifest.json") "application/manifest+json"
     :else "application/octet-stream"))
 
 (defn ring-handler

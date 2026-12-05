@@ -1,0 +1,86 @@
+(ns planner.ui.views.settings
+  (:require [planner.ui.api :as api]
+            [planner.ui.state :as st]))
+
+(defn- rub-per-token [cost-in]
+  (if cost-in
+    (str (.toFixed (* (double cost-in) 1000) 4) " ₽/1k tok")
+    "—"))
+
+(defn load-models!
+  []
+  (-> (api/get-edn "/api/models")
+      (.then (fn [m] (swap! st/!session assoc :models m :models-error nil)))
+      (.catch (fn [_]
+                (swap! st/!session assoc :models nil
+                       :models-error "Каталог моделей: этап 3")))))
+
+(defn view
+  [app _paint-fn]
+  (let [models (:models @st/!session)
+        models-err (:models-error @st/!session)
+        stt (or (:stt models) [])
+        google (:google app)
+        settings (:settings app)]
+    [:div {:class ["flex" "flex-col" "h-full" "px-4" "py-3" "overflow-y-auto" "pb-24"]}
+     [:h2 {:class ["font-semibold" "mb-4"]} "Настройки"]
+     [:section {:class ["mb-6"]}
+      [:h3 {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
+       "1. Интеграция Google"]
+      [:p {:class ["text-sm" "mb-2"]}
+       (if (:connected? google)
+         (str "● Подключено" (when (:email google) (str " (" (:email google) ")")))
+         "○ Не подключено")]
+      [:div {:class ["flex" "flex-wrap" "gap-2"]}
+       [:a {:class ["text-sm" "px-3" "py-1" "border" "rounded" "inline-block"]
+            :href "/api/auth/google/login"}
+        "Переподключить Google OAuth"]
+       [:button {:class ["text-sm" "px-3" "py-1" "border" "rounded"]
+                 :on {:click (fn [_]
+                               (-> (api/post-edn "/api/auth/google/disconnect" {})
+                                   (.catch (fn [_]
+                                             (st/swap-app! assoc :error "OAuth: этап 2")))))}}
+        "Отключить"]]]
+     [:section {:class ["mb-6"]}
+      [:h3 {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
+       "2. Распознавание речи (STT)"]
+      (when models-err
+        [:p {:class ["text-sm" "text-muted-foreground" "mb-2"]} models-err])
+      [:label {:class ["block" "text-sm" "mb-1"]} "Модель по умолчанию"]
+      [:select {:class ["w-full" "border" "rounded" "px-2" "py-2" "text-sm" "mb-2"]
+                :value (or (:stt-model settings) "")
+                :on {:change (fn [e]
+                              (let [v (.. e -target -value)]
+                                (st/swap-app! assoc-in [:composer :stt-model] v)
+                                (st/swap-app! assoc-in [:settings :stt-model] v)
+                                (-> (api/post-edn-raw "/api/settings" {:stt-model v})
+                                    (.catch (fn [_] nil)))))}}
+       [:option {:value ""} "—"]
+       (for [m stt]
+         ^{:key (:id m)}
+         [:option {:value (:id m)}
+          (str (:id m) " (" (rub-per-token (:cost-in m)) ")")])]]
+     [:section {:class ["mb-6"]}
+      [:h3 {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
+       "3. Бюджет контекста и кэш"]
+      [:p {:class ["text-sm"]}
+       "Лимит контекста: " (:max-context-tokens settings) " токенов"]
+      [:p {:class ["text-sm" "mt-1"]}
+       "TTL кэша сессии: " (:cache-ttl-sec settings) " сек"]]
+     [:section {:class ["mb-6"]}
+      [:h3 {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
+       "4. Расход токенов"]
+      (let [u (get-in settings [:usage :today])
+            m (get-in settings [:usage :month])]
+        [:div {:class ["text-sm" "space-y-1"]}
+         [:p "Сегодня: " (:rub u) " ₽ (STT: " (:stt-rub u) " | LLM: " (:llm-rub u) ")"]
+         [:p "За месяц: " (:rub m) " ₽ · " (:tokens m) " tok"]
+         [:button {:class ["text-sm" "underline" "mt-2"]
+                   :on {:click (fn [_]
+                                 (-> (api/post-edn "/api/usage/reset" {})
+                                     (.catch (fn [_]
+                                               (st/swap-app! assoc :error "Сброс расхода: этап 3")))))}}
+          "Сбросить статистику"]])]
+     [:button {:class ["text-sm" "text-primary" "underline"]
+               :on {:click (fn [_] (load-models!))}}
+      "Обновить каталог моделей"]]))

@@ -315,8 +315,29 @@ mkdir -p data && clojure -M -m planner.server
 
 ## Что уже реализовано
 
-Этап 1: `deps.edn`, `build.clj`, `shadow-cljs.edn`, Tailwind (`package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`), `Dockerfile`, полная миграция `resources/migrations/001_init.sql`, модули `src/planner/{config,db,auth,state,routes,server}.clj`, UI `src/planner/ui/main.cljs` и `public/index.html`, тесты `test/planner/{auth,db}_test.clj`. Живые эндпоинты stage-1; stage-2…4 — HTTP 501 `{:error {:code :not-implemented :message "stage-N"}}`.
+Этап 1: `deps.edn`, `build.clj`, `shadow-cljs.edn`, Tailwind (`package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`), `Dockerfile`, полная миграция `resources/migrations/001_init.sql`, модули `src/planner/{config,db,auth,state,routes,server}.clj`, тесты `test/planner/{auth,db}_test.clj`. Живые эндпоинты stage-1.
+
+Этап 4 (эта ветка):
+
+- **Бэкенд:** `src/planner/api/transcribe.clj` — `POST /api/transcribe` (multipart `audio`, опционально `model`), прокси на `{TIMEWEB_AI_BASE_URL}/audio/transcriptions`. Без `TIMEWEB_AI_API_KEY` или `TIMEWEB_AI_BASE_URL` → `502` `{:error {:code :gateway-unconfigured …}}`. Успех → `{:text :model :cost-rub :input-tokens :output-tokens}`; запись в `usage_events` с `cost_rub` 0 до каталога этапа 3. `db/insert-usage-event!`, `ring.middleware.multipart-params` в API-цепочке.
+- **Фронт:** `src/planner/ui/{main,state,api,theme,audio,shell}.cljs`, вкладки `src/planner/ui/views/{chat,tasks,calendar,settings}.cljs`. Четыре вкладки, тема в `localStorage`, SSE `GET /api/events` + поток `POST /api/chat`, `merge-delta` в `planner.ui.state`. Голос: MediaRecorder → transcribe → правка текста. Карточки Approve с редактируемыми полями. Сайдбар чатов, плашка истёкшего кэша (`:new-chat` / `:continue` в `POST /api/chat`). Настройки: цены STT из `GET /api/models` (при 501 — заглушка). Задачи/календарь/OAuth/чат/approve ходят в stage-2/3 пути и показывают понятные сообщения при 501.
+- **PWA:** `public/manifest.json`, `public/sw.js`, `public/icons/*`, ссылки в `public/index.html`, регистрация SW после входа.
+- **Тест:** `test/planner/transcribe_test.clj` — без API-ключа → 502.
+
+Stage-2 и stage-3 в `routes.clj` по-прежнему заглушки `501`.
+
+## Проверки (этап 4)
+
+```bash
+clojure -M:test
+# JDK 17 (без node_modules):
+clojure -M:dev -m shadow.cljs.devtools.cli compile app
+# CSS (нужен npm install и свободное место на диске):
+npm install --legacy-peer-deps && npm run css:build
+```
+
+На машине воркера (~220 МБ свободно) `npm install` **не выполнялся**; без `public/css/output.css` стили Tailwind в браузере не подтянутся до сборки CSS.
 
 ## Следующий шаг
 
-Каркас этапа 1 в `main` (`ee6a5f2`). Оркестратор запускает этапы 2, 3 и 4 параллельно. Цены моделей считает только этап 3 по разделу «Цены Timeweb».
+Этап 5: мерж 2/3/4, живые эндпоинты, `docker build`, приёмка PWA и микрофона в браузере.
