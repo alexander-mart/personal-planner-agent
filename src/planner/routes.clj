@@ -30,9 +30,6 @@
 (defn- unauthorized []
   (status {:body {:error {:code :unauthorized :message "нет сессии"}}} 401))
 
-(defn- not-implemented [stage]
-  (status {:body {:error {:code :not-implemented :message stage}}} 501))
-
 (defn- no-content []
   (status (response nil) 204))
 
@@ -124,8 +121,6 @@
                (let [id (get-in req [:path-params :id])
                      res (actions-api/reject! ctx id)]
                  (status (response (:body res)) (:status res))))}))
-
-(defn- stub [stage] (fn [_] (not-implemented stage)))
 
 (defn router
   [ctx]

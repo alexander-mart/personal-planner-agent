@@ -27,12 +27,12 @@
                                      {:fields (:fields action)})
                        (.then (fn [_] nil))
                        (.catch (fn [_]
-                                 (st/swap-app! assoc :error "Approve: эндпоинт ещё не готов (этап 3)"))))
+                                 (st/swap-app! assoc :error "Не удалось подтвердить действие"))))
                    (paint!))
         reject! (fn []
                   (-> (api/post-edn (str "/api/actions/" (:id action) "/reject") {})
                       (.catch (fn [_]
-                                (st/swap-app! assoc :error "Отклонение: эндпоинт ещё не готов (этап 3)")))
+                                (st/swap-app! assoc :error "Не удалось отклонить действие")))
                       (.finally (fn [_] (paint!)))))]
     [:div {:class ["border" "rounded-lg" "p-3" "mb-3" "bg-card" "shadow-sm"]}
      [:div {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
@@ -97,7 +97,7 @@
                                (-> (api/post-edn "/api/chats" {})
                                    (.then (fn [_] nil))
                                    (.catch (fn [_]
-                                             (st/swap-app! assoc :error "Список чатов: этап 3")))
+                                             (st/swap-app! assoc :error "Не удалось создать чат")))
                                    (.finally (fn [_] (paint!)))))}}
         "+ Новый"]]
       (into [:div]

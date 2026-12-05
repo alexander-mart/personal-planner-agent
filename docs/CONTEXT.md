@@ -341,10 +341,39 @@ mkdir -p data && clojure -M -m planner.server
 
 ## Что уже реализовано
 
-Этапы 1–4 влиты в `main`: OAuth и PluMCP, агент и цены v3, четыре вкладки, `POST /api/transcribe`, PWA. Сервер всё ещё поднимает `noop-port`, а не живой STDIO. `public/css/output.css` не собран. Живой Google на JDK 17 не стартует: PluMCP 0.4 хочет JDK 21.
+Этапы 1–5 (склейка в worktree этапа 5):
 
-Образ Docker не собирать на `pc`. Сборка — GitHub Actions, `.github/workflows/docker.yml`, `workflow_dispatch`, после разрешённого push.
+- **Сервер:** `planner.server/create-app` по умолчанию подставляет `planner.mcp.client/live-port` (STDIO PluMCP через `call-tool!` / `list-all-tools` + `filter/filter-tools`). Тесты передают `{:mcp-port …}` в `create-app` и не трогают STDIO. `noop-port` остаётся для явной подмены.
+- **Маршруты:** все секции stage-1…4 подключены; заглушек `501` в роутере нет.
+- **Транскрипция:** `POST /api/transcribe` при успехе шлюза считает `cost-rub` через каталог v3 (`catalog-ref` + `usage/record-from-gateway!`), если каталог загружен; без `TIMEWEB_AI_API_KEY` — `502` `{:code :gateway-unconfigured}`.
+- **Чат:** истёкший кэш без `on-cache-expired` → HTTP `409` `{:code :cache-expired}` (UI показывает баннер выбора).
+- **UI:** четыре вкладки ходят в реальные API; сообщения об ошибках без отсылок к «этапам».
+- **Сборка:** `npm run css:build` → `public/css/output.css` (в `.gitignore`, не коммитить). CLJS: `clojure -M:dev -m shadow.cljs.devtools.cli compile app` на JDK 17.
+
+Образ Docker на хосте воркера не собирать. Сборка — GitHub Actions, `.github/workflows/docker.yml`, `workflow_dispatch`, после разрешённого push.
+
+### Запуск (локально)
+
+```bash
+clojure -M:test
+npm install --legacy-peer-deps && npm run css:build
+clojure -M:dev -m shadow.cljs.devtools.cli compile app   # JDK 17; на JDK 21 допустимо npx shadow-cljs compile app
+export DATA_DIR=./data DB_PATH=./data/app.db APP_AUTH_SECRET=your_secret
+# опционально: ключи Google, Timeweb — см. .env.example
+mkdir -p data && clojure -M -m planner.server
+```
+
+Для **живого MCP и Google** нужен **JDK 21+** в рантайме сервера. На JDK 17 unit-тесты зелёные; при первом реальном вызове PluMCP — `ex-info` «PluMCP требует JDK 21+».
+
+### Ручная приёмка (кейсы А–В из SPEC)
+
+| Кейс | Что проверить |
+| --- | --- |
+| **А** | Вход по паролю, OAuth Google, вкладки «Задачи»/«Календарь» — прямой REST→MCP; чат — черновики и Approve→MCP; STT в чате; PWA install + offline-оболочка. |
+| **Б** | Dokploy: образ из GitHub Actions, env из `.env.example`, volume `/data`, `GET /api/health`, HTTPS + cookie. |
+
+Оркестратор: smoke в Dokploy после push workflow, не на `pc`.
 
 ## Следующий шаг
 
-Этап 5: подменить `noop-port` на живой MCP, связать UI с эндпоинтами, собрать CSS, прогнать тесты. Образ — только GitHub Actions.
+Мерж этапа 5 в `main`, push и `workflow_dispatch` docker workflow — только с разрешения владельца.

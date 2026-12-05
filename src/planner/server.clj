@@ -4,6 +4,7 @@
             [planner.config :as config]
             [planner.db :as db]
             [planner.events :as events]
+            [planner.mcp.client :as mcp-client]
             [planner.mcp.port :as mcp-port]
             [planner.routes :as routes])
   (:gen-class))
@@ -20,7 +21,7 @@
          ctx {:config cfg
               :datasource ds
               :event-hub event-hub
-              :mcp-port (or mcp-port (mcp-port/noop-port))
+              :mcp-port (or mcp-port (mcp-client/live-port ds cfg))
               :catalog-ref catalog*
               :http-fn http-fn}]
      (db/migrate! ds)

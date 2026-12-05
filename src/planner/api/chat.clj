@@ -149,9 +149,26 @@
   (let [body (or (:body-params req) (:body req) {})
         chat-id (or (:chat-id body) (get body "chat-id"))
         text (or (:text body) (get body "text"))
-        on-cache-expired (some-> (or (:on-cache-expired body) (get body "on-cache-expired")) keyword)]
-    (if (or (str/blank? (str chat-id)) (str/blank? (str text)))
+        on-cache-expired (some-> (or (:on-cache-expired body) (get body "on-cache-expired")) keyword)
+        {:keys [datasource config]} ctx
+        settings (effective-settings datasource config)
+        ttl (long (:cache-ttl-sec settings))
+        chat (when (seq (str chat-id)) (store/get-chat datasource chat-id))]
+    (cond
+      (or (str/blank? (str chat-id)) (str/blank? (str text)))
       {:status 400 :body {:error {:code :validation :message "нужны chat-id и text"}}}
+
+      (nil? chat)
+      {:status 404 :body {:error {:code :not-found :message "чат не найден"}}}
+
+      (and (store/cache-expired? nil (:last_active_at chat) ttl)
+           (nil? on-cache-expired))
+      {:status 409
+       :body {:error {:code :cache-expired
+                      :chat-id chat-id
+                      :message "кэш истёк"}}}
+
+      :else
       (with-channel req ch
         (future (run-chat-pipeline! ctx ch {:chat-id chat-id
                                             :text text

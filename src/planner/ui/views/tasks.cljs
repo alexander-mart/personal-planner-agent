@@ -12,7 +12,7 @@
                (st/swap-app! assoc-in [:tasks :loading?] false)))
       (.catch (fn [_]
                 (st/swap-app! assoc-in [:tasks :loading?] false)
-                (st/swap-app! assoc-in [:tasks :error] "Задачи недоступны (этап 2)")))
+                (st/swap-app! assoc-in [:tasks :error] "Не удалось загрузить задачи")))
       (.finally (fn [_] (paint-fn)))))
 
 (defn view
@@ -29,7 +29,7 @@
                  :on {:click (fn [_]
                                (-> (api/post-edn "/api/tasks" {:title "Новая задача"})
                                    (.catch (fn [_]
-                                             (st/swap-app! assoc :error "Создание задачи: этап 2")))
+                                             (st/swap-app! assoc :error "Не удалось создать задачу")))
                                    (.finally (fn [_] (load-tasks! paint-fn)))))}}
         "+ Новая"]]]
      (cond

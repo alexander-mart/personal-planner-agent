@@ -13,7 +13,7 @@
       (.then (fn [m] (swap! st/!session assoc :models m :models-error nil)))
       (.catch (fn [_]
                 (swap! st/!session assoc :models nil
-                       :models-error "Каталог моделей: этап 3")))))
+                       :models-error "Не удалось загрузить каталог моделей")))))
 
 (defn view
   [app _paint-fn]
@@ -39,7 +39,7 @@
                  :on {:click (fn [_]
                                (-> (api/post-edn "/api/auth/google/disconnect" {})
                                    (.catch (fn [_]
-                                             (st/swap-app! assoc :error "OAuth: этап 2")))))}}
+                                             (st/swap-app! assoc :error "Не удалось отключить Google")))))}}
         "Отключить"]]]
      [:section {:class ["mb-6"]}
       [:h3 {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
@@ -79,7 +79,7 @@
                    :on {:click (fn [_]
                                  (-> (api/post-edn "/api/usage/reset" {})
                                      (.catch (fn [_]
-                                               (st/swap-app! assoc :error "Сброс расхода: этап 3")))))}}
+                                               (st/swap-app! assoc :error "Не удалось сбросить статистику")))))}}
           "Сбросить статистику"]])]
      [:button {:class ["text-sm" "text-primary" "underline"]
                :on {:click (fn [_] (load-models!))}}

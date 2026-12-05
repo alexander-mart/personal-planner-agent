@@ -1,6 +1,7 @@
 (ns planner.api.transcribe
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
+            [planner.ai.usage :as usage]
             [planner.db :as db]
             [ring.util.response :refer [response status]])
   (:import [java.io ByteArrayOutputStream FileInputStream]
@@ -39,7 +40,7 @@
   (status {:body {:error {:code code :message msg}}} 502))
 
 (defn- transcribe-bytes
-  [{:keys [config datasource]} audio-bytes filename content-type form-model]
+  [{:keys [config datasource catalog-ref]} audio-bytes filename content-type form-model]
   (let [api-key (:timeweb-ai-api-key config)
         base (normalized-base (:timeweb-ai-base-url config))]
     (cond
@@ -79,19 +80,21 @@
                       usage (:usage parsed)
                       in-tok (long (or (:prompt_tokens usage) (:input_tokens usage) 0))
                       out-tok (long (or (:completion_tokens usage) (:output_tokens usage) 0))
+                      model* (or (:model parsed) model)
+                      catalog @catalog-ref
+                      billing (usage/record-from-gateway!
+                               datasource catalog config
+                               {:id (str (UUID/randomUUID))
+                                :source :stt
+                                :model model*
+                                :chat-id nil
+                                :usage {:input-tokens in-tok
+                                        :output-tokens out-tok}})
                       result {:text (or (:text parsed) "")
-                              :model (or (:model parsed) model)
-                              :cost-rub 0.0
+                              :model model*
+                              :cost-rub (:cost-rub billing)
                               :input-tokens in-tok
                               :output-tokens out-tok}]
-                  (db/insert-usage-event! datasource
-                                          {:source :stt
-                                           :model (:model result)
-                                           :input-tokens in-tok
-                                           :output-tokens out-tok
-                                           :cost-rub 0.0
-                                           :audio-seconds nil
-                                           :chat-id nil})
                   (response result))))
             (catch Exception e
               (gateway-error :upstream-error (str "Ошибка запроса к шлюзу: " (.getMessage e))))))))))
