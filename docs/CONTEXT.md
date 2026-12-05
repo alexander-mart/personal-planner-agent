@@ -13,7 +13,7 @@
 | Лимит контекста | пример `3000` | Прод-значение — `MAX_CONTEXT_TOKENS` из env (`16000`). Число `3000` — фикстура теста уровня 2, его подставляют в тесте, а не в проде. |
 | Redirect URI | путь `/api/auth/google/callback` | Если `GOOGLE_REDIRECT_URI` уже содержит этот путь — использовать как есть. Если это только origin (как в `.env.example`) — дописать `/api/auth/google/callback`. |
 | Scopes | URL в SPEC обрезаны | `https://www.googleapis.com/auth/calendar` и `https://www.googleapis.com/auth/tasks` (как в `DEPLOY.md`). |
-| Цены моделей | `cost_in` / `cost_out` в `/v1/models` | Парсить эти поля, если они есть у модели. Документация шлюза на 2026-11 отдаёт `/v1/models` без цен (цены в другом каталоге). Если полей нет — этап 3 останавливается и спрашивает. Cloud API v3 сам не подключать. |
+| Цены моделей | `cost_in` / `cost_out` внутри `GET /v1/models` шлюза | Цены не брать оттуда и не ходить в устаревший `GET /api/v1/cloud-ai/models`. Источник — каталог v3, см. раздел «Цены Timeweb». |
 
 Прямые кнопки вкладок «Задачи» и «Календарь» — это уже подтверждение человека: REST сразу вызывает MCP. Цикл агента мутации не вызывает, только пишет `proposed_actions` со статусом `pending`.
 
@@ -29,7 +29,8 @@
 - `DB_PATH` — файл SQLite, по умолчанию `/data/app.db`.
 - `GOOGLE_TOKENS_PATH` — JSON для дочерних MCP, по умолчанию `/data/google-tokens.json`.
 - `TIMEWEB_AI_BASE_URL` — уже включает `/v1`. Запросы: `{base}/models`, `{base}/chat/completions`, `{base}/audio/transcriptions`. Слэш на конце отрезать, второй `/v1` не добавлять.
-- `TIMEWEB_AI_API_KEY` — заголовок `Authorization: Bearer …`.
+- `TIMEWEB_AI_API_KEY` — заголовок `Authorization: Bearer …` только для шлюза `api.timeweb.ai`.
+- `TIMEWEB_CLOUD_TOKEN` — read-only токен Cloud API. Заголовок `Authorization: Bearer …` только для `GET https://api.timeweb.cloud/api/v3/cloud-ai/models`. Этап 3 кладёт его в `:timeweb-cloud-token` внутри `planner.config/load-config`. В шлюз этот токен не отправлять.
 - `DEFAULT_LLM_MODEL` — модель планировщика, пока в `settings.llm_model` пусто.
 - `STT_MODEL` — модель речи, пока в `settings.stt_model` пусто.
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`.
@@ -164,7 +165,7 @@ Cookie сессии: имя `planner_session`. Значение — `expiry-epoc
 
 ### stage-3
 
-- `GET /api/models` → `{:llm [{:id :cost-in :cost-out}] :stt [{:id :cost-in :cost-out :unit}]}`. `unit` для речи — строка, которую удалось прочитать (`token`, `minute` или `unknown`).
+- `GET /api/models` → `{:llm [{:id :cost-in :cost-out :cost-cache-read :cost-cache-write}] :stt [{:id :cost-in :cost-out :unit}]}`. `id` — это `model_name` каталога (как в шлюзе, например `openai/gpt-4o-mini`). `:unit` для речи всегда `:token`. Ставки — рубли за один токен на базовом пороге (без выбора ступени `price_tiers`). Модели с `is_stopped: true` не отдавать. Типы: в `:llm` — `llm` и `hosted-llm`, в `:stt` — `stt` и `hosted-stt`. Список STT отсортирован по `cost_in` по возрастанию.
 - `GET /api/settings` / `PUT /api/settings` тело `{:llm-model :stt-model :max-context-tokens :cache-ttl-sec}`.
 - `GET /api/usage` → `{:today {:rub :stt-rub :llm-rub :jev-rub :tokens} :month {:rub :tokens}}`.
 - `POST /api/usage/reset` → удалить `usage_events`, `204`.
@@ -258,7 +259,27 @@ Cookie сессии: имя `planner_session`. Значение — `expiry-epoc
 
 Тест «180 задач» фиксирует лимит `3000`: 12 списков × 15 задач и 30 событий. Итоговый промпт обязан быть `<= 3000` по этой оценке.
 
-Биллинг пишется из полей usage ответа шлюза. Для `jev` в `usage_events.output_tokens` всегда `0`, `cost_rub` считается только по input. Если шлюз не прислал usage — записать оценённые токены, `cost_rub` `0` и не подменять цену догадкой.
+Биллинг считает рубли из ставок каталога и счётчиков токенов ответа шлюза, не из `/v1/models`.
+
+```
+cost_rub = input * cost_in
+         + output * cost_out
+         + cache_read * cost_cache_read
+         + cache_write * cost_cache_write
+```
+
+Ставки — рубли за токен. Нет ставки или нет счётчика — это слагаемое `0`. Для `jev` `output`, `cache_read` и `cache_write` всегда `0`, даже если шлюз их прислал. Если шлюз не прислал usage — записать оценённые токены и `cost_rub` `0`.
+
+## Цены Timeweb
+
+- Не использовать `GET https://api.timeweb.ai/v1/models` как источник цен (там нет полей стоимости). Список id шлюза этим запросом получать можно, но цены с него не читать.
+- Не использовать `GET https://api.timeweb.cloud/api/v1/cloud-ai/models` — схема устарела.
+- Цены: `GET https://api.timeweb.cloud/api/v3/cloud-ai/models` с `Authorization: Bearer TIMEWEB_CLOUD_TOKEN`.
+- Модель шлюза сопоставляется полю `model_name` (`openai/gpt-4o`, `jev-latest`, `openai/gpt-4o-mini-transcribe`).
+- Базовые ставки — числа в `models[].parameter_values`: `cost_in`, `cost_out`, `cost_cache_read`, `cost_cache_write`. Это рубли за один токен.
+- Если `price_tiers` не пустой, `cost_in` и `cost_out` берутся из ступени с наибольшим `above_context_tokens`, который всё ещё не больше числа входных токенов этого запроса. Нет такой ступени — остаются ставки `parameter_values`. Поля кэша ступени не переопределяют.
+- Пример ступени: `{"above_context_tokens": 272000, "cost_in": 0.00054, "cost_out": 0.00162}`.
+- В тесте стоимости фикстура повторяет этот JSON, без сети и без живого токена.
 
 Белый список тулов: `list_events`, `create_event`, `update_event`, `list_tasklists`, `list_tasks`, `create_task`, `update_task`, `complete_task`, плюс read-only `get_task`. Описания параметров после фильтра — одна короткая фраза. Оценка токенов всего отфильтрованного JSON `< 600`. Фактические имена серверов этап 2 записывает сюда таблицей «имя SPEC → имя MCP». Вызов идёт по имени MCP.
 
@@ -298,4 +319,4 @@ mkdir -p data && clojure -M -m planner.server
 
 ## Следующий шаг
 
-Этап 2 после мержа этапа 1 в `main`: Google OAuth, PluMCP, REST задач и календаря — см. `PLAN.md`.
+Каркас этапа 1 в `main` (`ee6a5f2`). Оркестратор запускает этапы 2, 3 и 4 параллельно. Цены моделей считает только этап 3 по разделу «Цены Timeweb».

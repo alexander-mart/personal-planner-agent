@@ -51,8 +51,8 @@
 
 Старт только после мержа этапа 1 в `main`. Можно параллельно с этапами 2 и 4. Ветка `stage-3-agent`.
 
-- [ ] Клиент OpenAI-совместимого шлюза: `{TIMEWEB_AI_BASE_URL}/models`, `/chat/completions`, `/audio/transcriptions` (без удвоения `/v1`).
-- [ ] Разбор цен. Если в `/v1/models` нет полей цены — остановиться и спросить оркестратора. Не подключать Cloud API v3 и не выдумывать курс.
+- [ ] Клиент шлюза: `{TIMEWEB_AI_BASE_URL}/chat/completions` и `/audio/transcriptions` (без удвоения `/v1`). `GET /v1/models` шлюза цены не содержит.
+- [ ] Цены из `GET https://api.timeweb.cloud/api/v3/cloud-ai/models` с `TIMEWEB_CLOUD_TOKEN`. Ставки `parameter_values` (`cost_in`, `cost_out`, `cost_cache_read`, `cost_cache_write`) — рубли за токен; непустой `price_tiers` подменяет `cost_in`/`cost_out` по `above_context_tokens`. Не вызывать `/api/v1/cloud-ai/models`. Правило целиком — в `docs/CONTEXT.md`, раздел «Цены Timeweb».
 - [ ] `jev-latest`: structured-ответ `intent` + `target_lists`, в расход пишутся только input-токены.
 - [ ] Бюджет уровней 0 / 1 / 2 и оценка `ceil(count(s) * 0.55)` ровно как в `docs/CONTEXT.md`.
 - [ ] `loop/recur`: модель возвращает `proposed_actions`, бэкенд пишет статус `pending`, мутаций Google из цикла нет.
