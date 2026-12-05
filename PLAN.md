@@ -1,0 +1,98 @@
+# PLAN — сборка Personal Planner Agent
+
+Источник продукта: `docs/SPEC-agent-personal-planner-mvp-v0.0.1.md` (короткий указатель — `SPEC.md`).
+Контракты, которых должны придерживаться все этапы: `docs/CONTEXT.md`.
+Стек менять нельзя: JVM Clojure, http-kit, Reitit, Muuntaja, PluMCP, SQLite, ClojureScript, shadow-cljs, Replicant, Tailwind. Без TypeScript, React, Svelte и Python.
+
+Каждый воркер перед началом читает `SPEC.md`, `docs/CONTEXT.md` и этот файл. После задачи обновляет `docs/CONTEXT.md` (что реально появилось, как запустить тесты, ограничения) и отмечает здесь свои пункты `- [x]`. Коммитит в ветке своего worktree. В `main` мержит оркестратор. Не пушить, не трогать `.env`, не коммитить `*.db`.
+
+Проверки перед коммитом кода: `clojure -M:test` зелёный, `npx shadow-cljs compile app` без ошибок. Пока нет `deps.edn`, эти команды не запускаются.
+
+## Этап 0. Планирование
+
+- [x] Зафиксировать `PLAN.md` и начальный `docs/CONTEXT.md` (API, SQLite, `app-state`).
+- [x] Развести противоречия SPEC и `.env.example` явными решениями в `docs/CONTEXT.md`.
+- [x] Закоммитить план и контекст в `main`.
+
+## Этап 1. Каркас, сборка и вход по паролю
+
+Воркер делает только этот этап. Чужие секции роутов и вкладки UI не реализует.
+
+- [ ] `deps.edn` с алиасами `:test` и `:build`, `build.clj` (`uber`), Java 21.
+- [ ] `shadow-cljs.edn`: сборка `:app` → `public/js/main.js`, init `planner.ui.main/init`.
+- [ ] Tailwind: `package.json`, `tailwind.config.js`, `postcss.config.js`, `public/css/input.css`. Скрипт CSS, который пишет `public/css/output.css` (файл в `.gitignore`).
+- [ ] `src/planner/config.clj` — чтение переменных из `docs/CONTEXT.md` (раздел «Окружение»).
+- [ ] `src/planner/db.clj` + `resources/migrations/001_init.sql` — полная схема из `docs/CONTEXT.md`, применение при старте.
+- [ ] `src/planner/auth.clj` — cookie `planner_session`, проверка `APP_AUTH_SECRET`.
+- [ ] `src/planner/server.clj` — http-kit, порт `PORT` (3000), раздача `public/`, API.
+- [ ] `src/planner/routes.clj` — секции `stage-1` … `stage-4`, как в `docs/CONTEXT.md`. Чужие секции — заглушки `501 {:error {:code :not-implemented}}`.
+- [ ] `POST /api/login`, `POST /api/logout`, `GET /api/health` (без cookie), `GET /api/state`, `GET /api/events` (SSE: `hello` + периодический `ping`).
+- [ ] Минимальный Replicant: `public/index.html` (`#app`), `src/planner/ui/main.cljs` — форма входа и шапка «AI Planner» после входа. Тема пока только класс-заготовка.
+- [ ] Unit-тесты: здоровье без cookie; неверный пароль → 401; верный пароль ставит cookie; `/api/state` без cookie → 401; миграция создаёт все таблицы.
+- [ ] `Dockerfile`: OpenJDK 21, Node.js 22, pnpm/pnpx, `shadow-cljs release app`, `clojure -T:build uber`, `EXPOSE 3000`, каталог `/data`. Образ на этом этапе собирается. Smoke внутри Dokploy — этап 5.
+- [ ] `clojure -M:test` и `npx shadow-cljs compile app` зелёные. В `docs/CONTEXT.md` — список файлов и команда запуска.
+
+Критерий: локальный запуск отдаёт страницу Replicant, закрытую паролем, и публичный `/api/health`.
+
+## Этап 2. Google OAuth и PluMCP
+
+Старт только после мержа этапа 1 в `main`. Ветка worktree, например `stage-2-mcp`.
+
+- [ ] Web OAuth: `GET /api/auth/google/login`, `GET /api/auth/google/callback`, `POST /api/auth/google/disconnect`, `GET /api/auth/google/status`.
+- [ ] Токены в таблице `google_credentials` и файл `GOOGLE_TOKENS_PATH`. Рестарт MCP-процессов после обновления токена.
+- [ ] PluMCP `0.4.0-alpha2`, STDIO: `pnpx -y @cocal/google-calendar-mcp` и `pnpx -y mcp-google-tasks`. JSON-модуль PluMCP — по README библиотеки, не выдумывать namespace.
+- [ ] Фильтр `tools/list`: белый список и ужатие описаний до одной фразы. Оценка токенов отфильтрованного JSON `< 600`. Имена тулов, которых нет у сервера, сопоставить и записать фактические имена в `docs/CONTEXT.md`. Новые мутирующие тулы не добавлять.
+- [ ] REST вкладок «Задачи» и «Календарь» из `docs/CONTEXT.md`. Прямое действие пользователя в UI вызывает MCP сразу; агентские мутации сюда не входят.
+- [ ] Тест сжатия MCP-схем на фикстуре `tools/list` (без живого Google).
+
+Критерий: тесты фильтра зелёные. Живой Google проверяется вручную после OAuth и не блокирует коммит, если нет клиентских ключей.
+
+## Этап 3. Timeweb, Jev, бюджет токенов, Approve
+
+Старт только после мержа этапа 1 в `main`. Можно параллельно с этапами 2 и 4. Ветка `stage-3-agent`.
+
+- [ ] Клиент OpenAI-совместимого шлюза: `{TIMEWEB_AI_BASE_URL}/models`, `/chat/completions`, `/audio/transcriptions` (без удвоения `/v1`).
+- [ ] Разбор цен. Если в `/v1/models` нет полей цены — остановиться и спросить оркестратора. Не подключать Cloud API v3 и не выдумывать курс.
+- [ ] `jev-latest`: structured-ответ `intent` + `target_lists`, в расход пишутся только input-токены.
+- [ ] Бюджет уровней 0 / 1 / 2 и оценка `ceil(count(s) * 0.55)` ровно как в `docs/CONTEXT.md`.
+- [ ] `loop/recur`: модель возвращает `proposed_actions`, бэкенд пишет статус `pending`, мутаций Google из цикла нет.
+- [ ] `POST /api/chat` (SSE), `POST /api/actions/:id/approve`, `POST /api/actions/:id/reject`.
+- [ ] Учёт в `usage_events`. Тесты: 180 задач + 30 событий укладываются в лимит 3000; стоимость по фикстурной цене пишется в SQLite; цикл «сообщение → черновик → approve → вызов порта MCP» на моке, без сети.
+
+Критерий: `clojure -M:test` зелёный на этих сценариях.
+
+## Этап 4. Голос, четыре вкладки, PWA
+
+Старт только после мержа этапа 1 в `main`. Параллельно с этапами 2 и 3. Ветка `stage-4-ui`.
+
+- [ ] Вкладки `Чат`, `Задачи`, `Календарь`, `Настройки` на Replicant + Tailwind в духе shadcn/ui. Нижний TabBar, верхний хедер.
+- [ ] Тема `dark` / `light` / `auto`: класс `dark` на `<html>`, `localStorage`, `prefers-color-scheme`.
+- [ ] `MediaRecorder` → `POST /api/transcribe` → правка текста до отправки. Эндпоинт транскрипции живёт здесь, даже если ключ шлюза пуст (тогда понятная ошибка).
+- [ ] Карточки `Approve`: поля редактируются, кнопки Approve и Отклонить.
+- [ ] SSE: подписка на `GET /api/events` и разбор потока `POST /api/chat`. Слияние delta — по правилу из `docs/CONTEXT.md`.
+- [ ] Сайдбар чатов, плашка истёкшего кэша с выбором «новый чат» / «продолжить».
+- [ ] `public/manifest.json`, иконки, `public/sw.js` (кэш оболочки).
+- [ ] `init` в `planner.ui.main` сохраняет монтирование в `#app`.
+
+Критерий: `npx shadow-cljs compile app` без ошибок. Installability PWA и ручной микрофон — на этапе 5 в браузере.
+
+## Этап 5. Склейка и Dokploy
+
+Старт после мержа веток этапов 2, 3 и 4 в `main`.
+
+- [ ] Разрешить конфликты, не меняя контракты без правки `docs/CONTEXT.md`.
+- [ ] Соединить вкладки с живыми эндпоинтами, убрать оставшиеся `501`.
+- [ ] `clojure -M:test`, `npx shadow-cljs release app`, `docker build`.
+- [ ] Сверить, что приложение читает каждую переменную из `.env.example`. Сам `.env.example` и `DEPLOY.md` не переписывать.
+- [ ] Дописать в `docs/CONTEXT.md` итог: как запустить, что осталось на ручную приёмку (кейсы А–В из SPEC).
+
+Критерий: образ стартует, `/api/health` отвечает, страница входа открывается.
+
+## Порядок оркестрации
+
+1. Этап 0 в `main` (этот коммит).
+2. Один воркер этапа 1 в worktree. Оркестратор мержит в `main` после зелёных проверок.
+3. Три воркера этапов 2, 3 и 4 параллельно, каждый в своём worktree от обновлённого `main`.
+4. Мерж трёх веток, затем воркер этапа 5.
+
+Вопрос воркера оркестратор сразу передаёт владельцу и не отвечает догадкой.
