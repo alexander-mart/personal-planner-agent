@@ -1,7 +1,8 @@
 (ns planner.mcp.client
   (:require [clojure.data.json :as json]
             [planner.google.oauth :as oauth]
-            [planner.mcp.filter :as filter]))
+            [planner.mcp.filter :as filter]
+            [planner.mcp.port :as port]))
 
 (def ^:private calendar-tools #{"list-events" "create-event" "update-event"})
 (def ^:private tasks-tools #{"list_tasklists" "list_tasks" "create_task" "update_task"
@@ -107,7 +108,7 @@
     (contains? tasks-tools mcp-tool-name) (:tasks @pool)
     :else nil))
 
-(defn call-tool!
+(defn- call-tool!*
   [ds cfg spec-tool-name args]
   (when-not (ensure-started! ds cfg)
     (throw (ex-info "Google not connected" {:code :conflict})))
@@ -135,3 +136,22 @@
        (or (some-> (:tasks @pool) (list-tools {:on-jsonrpc-response-error-throw! true})
                    :tools)
            [])))))
+
+(defn call-tool!
+  ([mcp tool-name tool-args]
+   (port/call-tool mcp tool-name tool-args))
+  ([ds cfg spec-tool-name args]
+   (call-tool!* ds cfg spec-tool-name args)))
+
+(defn list-tools-for-llm
+  [mcp]
+  (mapv (fn [{:keys [name description inputSchema]}]
+          {:type "function"
+           :function {:name (or (get filter/mcp->spec name) name)
+                      :description (or description "MCP tool.")
+                      :parameters (or inputSchema {:type "object" :properties {}})}})
+        (filter/filter-tools (port/list-filtered-tools mcp))))
+
+(defn read-only-tool?
+  [name]
+  (contains? filter/read-only name))

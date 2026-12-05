@@ -1,0 +1,62 @@
+{
+  "models": [
+    {
+      "model_name": "openai/gpt-4o-mini",
+      "model_types": ["llm"],
+      "is_stopped": false,
+      "parameter_values": {
+        "cost_in": 0.00001,
+        "cost_out": 0.00003,
+        "cost_cache_read": 0.000005,
+        "cost_cache_write": 0.000008
+      },
+      "price_tiers": [
+        {
+          "above_context_tokens": 128000,
+          "cost_in": 0.00002,
+          "cost_out": 0.00006
+        },
+        {
+          "above_context_tokens": 272000,
+          "cost_in": 0.00054,
+          "cost_out": 0.00162
+        }
+      ]
+    },
+    {
+      "model_name": "jev-latest",
+      "model_types": ["llm"],
+      "is_stopped": false,
+      "parameter_values": {
+        "cost_in": 0.000001,
+        "cost_out": 0.99,
+        "cost_cache_read": 0.1,
+        "cost_cache_write": 0.1
+      },
+      "price_tiers": []
+    },
+    {
+      "model_name": "openai/gpt-4o-mini-transcribe",
+      "model_types": ["stt"],
+      "is_stopped": false,
+      "parameter_values": {
+        "cost_in": 0.00002,
+        "cost_out": 0.0,
+        "cost_cache_read": 0.0,
+        "cost_cache_write": 0.0
+      },
+      "price_tiers": []
+    },
+    {
+      "model_name": "stopped-model",
+      "model_types": ["llm"],
+      "is_stopped": true,
+      "parameter_values": {
+        "cost_in": 1.0,
+        "cost_out": 1.0,
+        "cost_cache_read": 0.0,
+        "cost_cache_write": 0.0
+      }
+    }
+  ]
+}

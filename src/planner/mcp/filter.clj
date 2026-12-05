@@ -76,3 +76,5 @@
 (defn filtered-under-token-limit?
   [tools max-tokens]
   (<= (estimate-tokens (filtered-tools-json tools)) max-tokens))
+
+(def read-only #{"list_events" "list_tasklists" "list_tasks" "get_task"})

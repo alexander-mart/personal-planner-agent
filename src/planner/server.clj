@@ -1,19 +1,33 @@
 (ns planner.server
   (:require [org.httpkit.server :as http-kit]
+            [planner.ai.timeweb :as timeweb]
             [planner.config :as config]
             [planner.db :as db]
+            [planner.events :as events]
+            [planner.mcp.port :as mcp-port]
             [planner.routes :as routes])
   (:gen-class))
 
 (defn create-app
-  [cfg]
-  (let [ds (db/datasource (:db-path cfg))
-        muuntaja (routes/muuntaja-instance)
-        ctx {:config cfg :datasource ds}]
-    (db/migrate! ds)
-    {:handler (routes/ring-handler ctx muuntaja)
-     :datasource ds
-     :config cfg}))
+  ([cfg] (create-app cfg {}))
+  ([cfg {:keys [mcp-port http-fn catalog]}]
+   (let [ds (db/datasource (:db-path cfg))
+         muuntaja (routes/muuntaja-instance)
+         event-hub (events/make-hub)
+         catalog* (atom (or catalog
+                            (timeweb/fetch-cloud-models (:timeweb-cloud-token cfg) http-fn)
+                            []))
+         ctx {:config cfg
+              :datasource ds
+              :event-hub event-hub
+              :mcp-port (or mcp-port (mcp-port/noop-port))
+              :catalog-ref catalog*
+              :http-fn http-fn}]
+     (db/migrate! ds)
+     {:handler (routes/ring-handler ctx muuntaja)
+      :datasource ds
+      :config cfg
+      :context ctx})))
 
 (defn -main
   [& _]

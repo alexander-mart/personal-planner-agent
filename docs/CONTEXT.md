@@ -341,14 +341,10 @@ mkdir -p data && clojure -M -m planner.server
 
 ## Что уже реализовано
 
-Этап 1: `deps.edn`, `build.clj`, `shadow-cljs.edn`, Tailwind, `Dockerfile`, миграция `001_init.sql`, `src/planner/{config,db,auth,state,routes,server}.clj`, UI `public/index.html`, `src/planner/ui/main.cljs`, тесты `test/planner/{auth,db}_test.clj`.
+Этапы 1–3 в `main`. Этап 2: OAuth, PluMCP STDIO, REST задач и календаря. Этап 3: каталог цен v3, бюджет, `POST /api/chat`, approve/reject. `call-tool!` с четырьмя аргументами ходит в живой MCP, с тремя — в `McpPort` (в сервере пока `noop-port`, склейка — этап 5). `POST /api/transcribe` ещё `501`.
 
-Этап 2 (ветка worktree): OAuth `src/planner/google/oauth.clj`, PluMCP `src/planner/mcp/{client,filter}.clj`, REST `src/planner/api/{google_auth,tasks,calendar}.clj`; обновлены `routes.clj`, `state.clj`, `db.clj`, `deps.edn` (PluMCP + `plumcp.core-json-datajson`). Тест `test/planner/mcp/filter_test.clj`, фикстура `resources/mcp_tools_list_fixture.json`. Живые эндпоинты stage-1 и stage-2; stage-3…4 — HTTP 501.
-
-Запуск тестов: `clojure -M:test` (все текущие тесты, без Docker/pnpx).
-
-Ограничения этапа 2: живой Google и `pnpx` MCP не проверялись в CI; на диске <400 МБ — не запускать `docker build` / тяжёлые `npm install`. Ручная проверка: OAuth → `GET /api/tasklists` / `GET /api/calendar` с cookie.
+Живой Google и `pnpx` на JDK 17 не поднимаются: PluMCP 0.4 хочет JDK 21. Образ Docker не собирать на `pc`. Сборка — GitHub Actions, `.github/workflows/docker.yml`, `workflow_dispatch`, после разрешённого push.
 
 ## Следующий шаг
 
-Этапы 2 и дальше вливаются в `main`. Образ Docker не собирать на машине `pc` и не ставить Docker на облачный хост `20dd16fd6868`. Сборка — GitHub Actions, файл `.github/workflows/docker.yml`, событие `workflow_dispatch`. Запуск после push, когда владелец его разрешит.
+Влить этап 4 и запустить этап 5: подменить `noop-port` на живой MCP и связать UI с эндпоинтами.

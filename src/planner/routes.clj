@@ -4,11 +4,18 @@
             [muuntaja.core :as m]
             [muuntaja.middleware :as muuntaja-mw]
             [org.httpkit.server :refer [with-channel send! open?]]
+            [planner.ai.timeweb :as timeweb]
+            [planner.ai.usage :as usage]
+            [planner.api.actions :as actions-api]
             [planner.api.calendar :as calendar-api]
+            [planner.api.chat :as chat-api]
             [planner.api.google-auth :as google-auth]
             [planner.api.tasks :as tasks-api]
             [planner.auth :as auth]
+            [planner.db :as db]
+            [planner.events :as events]
             [planner.state :as state]
+            [planner.store :as store]
             [reitit.ring :as ring]
             [ring.middleware.cookies :refer [wrap-cookies]]
             [ring.middleware.params :refer [wrap-params]]
@@ -47,13 +54,10 @@
                      :config (:config ctx)
                      :body (body-map req))))))
 
-(defn- sse-chunk [event data]
-  (str "event: " (name event) "\n"
-       "data: " (pr-str data) "\n\n"))
-
 (defn make-handlers
-  [{:keys [config datasource]}]
-  (let [secret (:app-auth-secret config)]
+  [ctx]
+  (let [{:keys [config datasource event-hub catalog-ref http-fn]} ctx
+        secret (:app-auth-secret config)]
     {:health (fn [_] (response {:status "ok"}))
      :login (fn [req]
               (let [body (or (when (map? (:body-params req)) (:body-params req))
@@ -72,14 +76,52 @@
                  unauthorized
                  (with-channel req channel
                    (let [snapshot (assoc-in (state/app-state datasource config)
-                                            [:sse :connected?] true)]
-                     (send! channel (sse-chunk :hello snapshot) false)
+                                            [:sse :connected?] true)
+                         _ (events/subscribe! event-hub channel)]
+                     (send! channel (events/sse-chunk :hello snapshot) false)
                      (future
                        (loop []
                          (.sleep TimeUnit/SECONDS 15)
                          (when (open? channel)
-                           (send! channel (sse-chunk :ping {}) false)
-                           (recur))))))))}))
+                           (send! channel (events/sse-chunk :ping {}) false)
+                           (recur))))))))
+     :models (fn [_]
+               (let [cat @catalog-ref]
+                 (response (timeweb/catalog-api-models cat))))
+     :settings-get (fn [_]
+                     (response (db/settings->app-map datasource config)))
+     :settings-put (fn [req]
+                    (let [body (or (:body-params req) (:body req) {})]
+                      (when-let [v (or (:llm-model body) (get body "llm-model"))]
+                        (store/upsert-setting! datasource :llm_model v))
+                      (when-let [v (or (:stt-model body) (get body "stt-model"))]
+                        (store/upsert-setting! datasource :stt_model v))
+                      (when-let [v (or (:max-context-tokens body) (get body "max-context-tokens"))]
+                        (store/upsert-setting! datasource :max_context_tokens (str v)))
+                      (when-let [v (or (:cache-ttl-sec body) (get body "cache-ttl-sec"))]
+                        (store/upsert-setting! datasource :cache_ttl_sec (str v)))
+                      (response (db/settings->app-map datasource config))))
+     :usage (fn [_]
+              (response (usage/summarize datasource)))
+     :usage-reset (fn [_]
+                    (usage/reset-all! datasource)
+                    (events/broadcast-delta! event-hub {:settings {:usage (usage/summarize datasource)}})
+                    (no-content))
+     :chats-list (fn [_] (response (chat-api/list-chats datasource)))
+     :chats-create (fn [req]
+                     (let [body (or (:body-params req) (:body req) {})]
+                       (response (chat-api/create-chat datasource body))))
+     :chat (fn [req] (chat-api/handle-chat-sse ctx req))
+     :approve (fn [req]
+                (let [id (get-in req [:path-params :id])
+                      body (or (:body-params req) (:body req) {})
+                      fields (or (:fields body) (get body "fields"))
+                      res (actions-api/approve! ctx id fields)]
+                  (status (response (:body res)) (:status res))))
+     :reject (fn [req]
+               (let [id (get-in req [:path-params :id])
+                     res (actions-api/reject! ctx id)]
+                 (status (response (:body res)) (:status res))))}))
 
 (defn- stub [stage] (fn [_] (not-implemented stage)))
 
@@ -109,14 +151,14 @@
       ["/api/tasks/:id" {:patch (guard (with-api ctx tasks-api/patch-task-handler))}]
       ["/api/calendar" {:get (guard (with-api ctx calendar-api/list-calendar-handler))}]
       ;; stage-3
-      ["/api/models" {:get (stub "stage-3")}]
-      ["/api/settings" {:get (stub "stage-3") :put (stub "stage-3")}]
-      ["/api/usage" {:get (stub "stage-3")}]
-      ["/api/usage/reset" {:post (stub "stage-3")}]
-      ["/api/chats" {:get (stub "stage-3") :post (stub "stage-3")}]
-      ["/api/chat" {:post (stub "stage-3")}]
-      ["/api/actions/:id/approve" {:post (stub "stage-3")}]
-      ["/api/actions/:id/reject" {:post (stub "stage-3")}]
+      ["/api/models" {:get (guard (:models h))}]
+      ["/api/settings" {:get (guard (:settings-get h)) :put (guard (:settings-put h))}]
+      ["/api/usage" {:get (guard (:usage h))}]
+      ["/api/usage/reset" {:post (guard (:usage-reset h))}]
+      ["/api/chats" {:get (guard (:chats-list h)) :post (guard (:chats-create h))}]
+      ["/api/chat" {:post (guard (:chat h))}]
+      ["/api/actions/:id/approve" {:post (guard (:approve h))}]
+      ["/api/actions/:id/reject" {:post (guard (:reject h))}]
       ;; stage-4
       ["/api/transcribe" {:post (stub "stage-4")}]])))
 
