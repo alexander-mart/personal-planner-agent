@@ -65,14 +65,14 @@
 
 Старт только после мержа этапа 1 в `main`. Параллельно с этапами 2 и 3. Ветка `stage-4-ui`.
 
-- [ ] Вкладки `Чат`, `Задачи`, `Календарь`, `Настройки` на Replicant + Tailwind в духе shadcn/ui. Нижний TabBar, верхний хедер.
-- [ ] Тема `dark` / `light` / `auto`: класс `dark` на `<html>`, `localStorage`, `prefers-color-scheme`.
-- [ ] `MediaRecorder` → `POST /api/transcribe` → правка текста до отправки. Эндпоинт транскрипции живёт здесь, даже если ключ шлюза пуст (тогда понятная ошибка).
-- [ ] Карточки `Approve`: поля редактируются, кнопки Approve и Отклонить.
-- [ ] SSE: подписка на `GET /api/events` и разбор потока `POST /api/chat`. Слияние delta — по правилу из `docs/CONTEXT.md`.
-- [ ] Сайдбар чатов, плашка истёкшего кэша с выбором «новый чат» / «продолжить».
-- [ ] `public/manifest.json`, иконки, `public/sw.js` (кэш оболочки).
-- [ ] `init` в `planner.ui.main` сохраняет монтирование в `#app`.
+- [x] Вкладки `Чат`, `Задачи`, `Календарь`, `Настройки` на Replicant + Tailwind в духе shadcn/ui. Нижний TabBar, верхний хедер.
+- [x] Тема `dark` / `light` / `auto`: класс `dark` на `<html>`, `localStorage`, `prefers-color-scheme`.
+- [x] `MediaRecorder` → `POST /api/transcribe` → правка текста до отправки. Эндпоинт транскрипции живёт здесь, даже если ключ шлюза пуст (тогда понятная ошибка).
+- [x] Карточки `Approve`: поля редактируются, кнопки Approve и Отклонить.
+- [x] SSE: подписка на `GET /api/events` и разбор потока `POST /api/chat`. Слияние delta — по правилу из `docs/CONTEXT.md`.
+- [x] Сайдбар чатов, плашка истёкшего кэша с выбором «новый чат» / «продолжить».
+- [x] `public/manifest.json`, иконки, `public/sw.js` (кэш оболочки).
+- [x] `init` в `planner.ui.main` сохраняет монтирование в `#app`.
 
 Критерий: `npx shadow-cljs compile app` без ошибок. Installability PWA и ручной микрофон — на этапе 5 в браузере.
 

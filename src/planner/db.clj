@@ -55,6 +55,21 @@
       (if (clojure.string/blank? v) default v))
     default))
 
+(defn insert-usage-event!
+  [ds {:keys [source model input-tokens output-tokens cost-rub audio-seconds chat-id]}]
+  (jdbc/execute! ds
+                 ["INSERT INTO usage_events (id, created_at, source, model, input_tokens, output_tokens, audio_seconds, cost_rub, chat_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                  (str (java.util.UUID/randomUUID))
+                  (now-iso)
+                  (name source)
+                  model
+                  (long (or input-tokens 0))
+                  (long (or output-tokens 0))
+                  audio-seconds
+                  (double (or cost-rub 0.0))
+                  chat-id]))
+
 (defn settings->app-map
   [ds cfg]
   {:llm-model (get-setting ds :llm_model (:default-llm-model cfg))

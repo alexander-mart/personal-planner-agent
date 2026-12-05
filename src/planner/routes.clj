@@ -11,11 +11,13 @@
             [planner.api.chat :as chat-api]
             [planner.api.google-auth :as google-auth]
             [planner.api.tasks :as tasks-api]
+            [planner.api.transcribe :as transcribe]
             [planner.auth :as auth]
             [planner.db :as db]
             [planner.events :as events]
             [planner.state :as state]
             [planner.store :as store]
+            [ring.middleware.multipart-params :refer [wrap-multipart-params]]
             [reitit.ring :as ring]
             [ring.middleware.cookies :refer [wrap-cookies]]
             [ring.middleware.params :refer [wrap-params]]
@@ -160,13 +162,14 @@
       ["/api/actions/:id/approve" {:post (guard (:approve h))}]
       ["/api/actions/:id/reject" {:post (guard (:reject h))}]
       ;; stage-4
-      ["/api/transcribe" {:post (stub "stage-4")}]])))
+      ["/api/transcribe" {:post (guard (transcribe/handler ctx))}]])))
 
 (defn wrap-defaults
   [handler muuntaja]
   (-> handler
       wrap-params
       wrap-cookies
+      wrap-multipart-params
       (muuntaja-mw/wrap-format muuntaja)))
 
 (defn- mime-type [uri]
@@ -177,6 +180,8 @@
     (str/ends-with? uri ".html") "text/html; charset=utf-8"
     (str/ends-with? uri ".svg") "image/svg+xml"
     (str/ends-with? uri ".png") "image/png"
+    (str/ends-with? uri ".webmanifest") "application/manifest+json"
+    (= uri "/manifest.json") "application/manifest+json"
     :else "application/octet-stream"))
 
 (defn ring-handler

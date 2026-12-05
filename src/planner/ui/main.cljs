@@ -1,85 +1,107 @@
 (ns planner.ui.main
   (:require [cljs.reader :as reader]
+            [planner.ui.api :as api]
+            [planner.ui.shell :as shell]
+            [planner.ui.state :as st]
+            [planner.ui.theme :as theme]
+            [planner.ui.views.settings :as settings]
             [replicant.dom :as r]))
 
-(declare login! logout!)
-
-(defonce !ui
-  (atom {:password ""
-         :error nil
-         :loading? true
-         :app nil}))
-
-(defn- fetch-edn [url opts]
-  (-> (js/fetch url (clj->js opts))
-      (.then #(.text %))
-      (.then reader/read-string)))
-
-(defn- set-password! [v]
-  (swap! !ui assoc :password v :error nil))
-
-(defn- render-root [ui]
-  (if (:loading? ui)
-    [:div {:class ["flex" "min-h-screen" "items-center" "justify-center" "p-4"]}
-     [:p {:class ["text-sm" "text-gray-500"]} "Загрузка…"]]
-    (if (get-in ui [:app :auth :logged-in?])
-    [:div {:class ["min-h-screen" "flex" "flex-col"]}
-     [:header {:class ["border-b" "px-4" "py-3" "flex" "items-center" "justify-between"]}
-      [:h1 {:class ["text-lg" "font-semibold"]} "AI Planner"]
-      [:button {:class ["text-sm" "underline"]
-                :on {:click (fn [_] (logout!))}}
-       "Выйти"]]
-     [:main {:class ["p-4" "text-sm" "text-gray-600"]}
-      "Каркас загружен. Вкладки чата и настроек — этапы 3–4."]]
-    [:div {:class ["flex" "min-h-screen" "items-center" "justify-center" "p-4"]}
-     [:form {:class ["w-full" "max-w-sm" "space-y-4" "border" "rounded-lg" "p-6" "shadow-sm"]
-             :on {:submit (fn [e]
-                             (.preventDefault e)
-                             (login!))}}
-      [:h1 {:class ["text-xl" "font-semibold" "text-center"]} "AI Planner"]
-      [:p {:class ["text-sm" "text-gray-500" "text-center"]} "Вход по паролю"]
-      [:input {:type "password"
-               :name "password"
-               :placeholder "Пароль"
-               :class ["w-full" "border" "rounded" "px-3" "py-2"]
-               :value (:password ui)
-               :on {:input (fn [e]
-                             (set-password! (.. e -target -value)))}}]
-      (when (:error ui)
-        [:p {:class ["text-sm" "text-red-600"]} (:error ui)])
-      [:button {:type "submit"
-                :class ["w-full" "rounded" "bg-black" "text-white" "py-2" "font-medium"]}
-       "Войти"]]])))
+(declare login!)
 
 (defn- paint! []
   (when-let [el (js/document.getElementById "app")]
-    (r/render el (render-root @!ui))))
+    (let [s @st/!session]
+      (r/render el
+                (cond
+                  (= :loading (:screen s))
+                  [:div {:class ["flex" "min-h-screen" "items-center" "justify-center"]}
+                   [:p {:class ["text-sm" "text-muted-foreground"]} "Загрузка…"]]
+
+                  (not (get-in s [:app :auth :logged-in?]))
+                  [:div {:class ["flex" "min-h-screen" "items-center" "justify-center" "p-4"]}
+                   [:form {:class ["w-full" "max-w-sm" "space-y-4" "border" "rounded-lg" "p-6" "shadow-sm"]
+                           :on {:submit (fn [e]
+                                          (.preventDefault e)
+                                          (login!))}}
+                    [:h1 {:class ["text-xl" "font-semibold" "text-center"]} "AI Planner"]
+                    [:p {:class ["text-sm" "text-muted-foreground" "text-center"]} "Вход по паролю"]
+                    [:input {:type "password"
+                             :placeholder "Пароль"
+                             :class ["w-full" "border" "rounded" "px-3" "py-2"]
+                             :value (:password s)
+                             :on {:input (fn [e]
+                                           (swap! st/!session assoc :password (.. e -target -value)
+                                                  :login-error nil))}}]
+                    (when (:login-error s)
+                      [:p {:class ["text-sm" "text-red-600"]} (:login-error s)])
+                    [:button {:type "submit"
+                              :class ["w-full" "rounded" "bg-primary" "text-primary-foreground" "py-2" "font-medium"]}
+                     "Войти"]]]
+
+                  :else (shell/app-shell (:app s) paint!))))))
+
+(defn- on-sse-event [ev data]
+  (case ev
+    :hello (let [local-theme (theme/read-theme)
+                 app (-> data
+                         (assoc :theme local-theme)
+                         (assoc-in [:sse :connected?] true))]
+             (theme/apply-theme! local-theme)
+             (st/set-app! app)
+             (swap! st/!session assoc :screen :app)
+             (-> (api/get-edn "/api/models")
+                 (.then (fn [m] (swap! st/!session assoc :models m)))
+                 (.catch (fn [_] nil))))
+    :delta (st/merge-app! data)
+    nil)
+  (paint!))
+
+(defn- register-sw!
+  []
+  (when (and (exists? js/navigator) (.-serviceWorker js/navigator))
+    (.catch (.register (.-serviceWorker js/navigator) "/sw.js")
+            (fn [_] nil))))
+
+(defn- after-login!
+  []
+  (api/connect-events! on-sse-event)
+  (register-sw!)
+  (settings/load-models!))
 
 (defn load-state!
   []
-  (swap! !ui assoc :loading? true)
+  (swap! st/!session assoc :screen :loading)
+  (paint!)
   (-> (js/fetch "/api/state"
         #js {:credentials "include"
              :headers #js {"Accept" "application/edn"}})
       (.then (fn [resp]
                (if (= 401 (.-status resp))
-                 (swap! !ui assoc :loading? false :app nil :error nil)
+                 (swap! st/!session assoc :screen :login :app nil)
                  (-> (.text resp)
                      (.then reader/read-string)
                      (.then (fn [app]
-                              (swap! !ui assoc :loading? false :app app :error nil)))))))
+                              (let [local-theme (theme/read-theme)
+                                    full (-> app
+                                             (assoc :theme local-theme)
+                                             (assoc-in [:sse :connected?] false))]
+                                (theme/apply-theme! local-theme)
+                                (st/set-app! full)
+                                (swap! st/!session assoc :screen :app)
+                                (after-login!))))))))
       (.catch (fn [_]
-                (swap! !ui assoc :loading? false :error "Не удалось связаться с сервером")))
+                (swap! st/!session assoc :screen :login
+                       :login-error "Не удалось связаться с сервером")))
       (.finally #(paint!))))
 
 (defn login!
   []
-  (let [pwd (:password @!ui)]
+  (let [pwd (:password @st/!session)]
     (-> (js/fetch "/api/login"
           #js {:method "POST"
                :credentials "include"
-               :headers #js {"Content-Type" "application/edn"
-                             "Accept" "application/edn"}
+               :headers #js {"Content-Type" "application/edn" "Accept" "application/edn"}
                :body (pr-str {:password pwd})})
         (.then (fn [resp]
                  (if (= 204 (.-status resp))
@@ -87,25 +109,22 @@
                    (-> (.text resp)
                        (.then reader/read-string)
                        (.then (fn [body]
-                                (swap! !ui assoc :error (get-in body [:error :message] "Ошибка входа"))
-                                (paint!)))))))
+                                (swap! st/!session assoc :login-error
+                                       (get-in body [:error :message] "Ошибка входа")))))))
         (.catch (fn [_]
-                  (swap! !ui assoc :error "Ошибка сети")
-                  (paint!))))))
+                  (swap! st/!session assoc :login-error "Ошибка сети")))
+        (.finally #(paint!))))))
 
 (defn logout!
   []
-  (-> (js/fetch "/api/logout"
-        #js {:method "POST"
-             :credentials "include"})
+  (-> (js/fetch "/api/logout" #js {:method "POST" :credentials "include"})
       (.then (fn [_]
-               (swap! !ui assoc :app nil :password "" :error nil)
-               (paint!)))))
+               (api/close-events!)
+               (swap! st/!session assoc :screen :login :app nil :password "")))
+      (.finally #(paint!))))
 
-(defn init
-  []
+(defn init []
   (load-state!))
 
-(defn refresh
-  []
+(defn refresh []
   (paint!))

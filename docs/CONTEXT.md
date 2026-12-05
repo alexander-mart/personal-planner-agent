@@ -341,10 +341,10 @@ mkdir -p data && clojure -M -m planner.server
 
 ## Что уже реализовано
 
-Этапы 1–3 в `main`. Этап 2: OAuth, PluMCP STDIO, REST задач и календаря. Этап 3: каталог цен v3, бюджет, `POST /api/chat`, approve/reject. `call-tool!` с четырьмя аргументами ходит в живой MCP, с тремя — в `McpPort` (в сервере пока `noop-port`, склейка — этап 5). `POST /api/transcribe` ещё `501`.
+Этапы 1–4 влиты в `main`: OAuth и PluMCP, агент и цены v3, четыре вкладки, `POST /api/transcribe`, PWA. Сервер всё ещё поднимает `noop-port`, а не живой STDIO. `public/css/output.css` не собран. Живой Google на JDK 17 не стартует: PluMCP 0.4 хочет JDK 21.
 
-Живой Google и `pnpx` на JDK 17 не поднимаются: PluMCP 0.4 хочет JDK 21. Образ Docker не собирать на `pc`. Сборка — GitHub Actions, `.github/workflows/docker.yml`, `workflow_dispatch`, после разрешённого push.
+Образ Docker не собирать на `pc`. Сборка — GitHub Actions, `.github/workflows/docker.yml`, `workflow_dispatch`, после разрешённого push.
 
 ## Следующий шаг
 
-Влить этап 4 и запустить этап 5: подменить `noop-port` на живой MCP и связать UI с эндпоинтами.
+Этап 5: подменить `noop-port` на живой MCP, связать UI с эндпоинтами, собрать CSS, прогнать тесты. Образ — только GitHub Actions.
