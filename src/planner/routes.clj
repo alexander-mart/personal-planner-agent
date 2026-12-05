@@ -88,6 +88,16 @@
      :models (fn [_]
                (let [cat @catalog-ref]
                  (response (timeweb/catalog-api-models cat))))
+     :models-refresh (fn [_]
+                       (let [result (timeweb/fetch-cloud-catalog-result
+                                     (:timeweb-cloud-token config)
+                                     http-fn)]
+                         (if-let [err (:error result)]
+                           (status {:body {:error err}}
+                                   (if (= :missing-token (:code err)) 503 502))
+                           (let [cat (:ok result)]
+                             (reset! catalog-ref cat)
+                             (response (timeweb/catalog-api-models cat))))))
      :settings-get (fn [_]
                      (response (db/settings->app-map datasource config)))
      :settings-put (fn [req]
@@ -150,6 +160,7 @@
       ["/api/calendar" {:get (guard (with-api ctx calendar-api/list-calendar-handler))}]
       ;; stage-3
       ["/api/models" {:get (guard (:models h))}]
+      ["/api/models/refresh" {:post (guard (:models-refresh h))}]
       ["/api/settings" {:get (guard (:settings-get h)) :put (guard (:settings-put h))}]
       ["/api/usage" {:get (guard (:usage h))}]
       ["/api/usage/reset" {:post (guard (:usage-reset h))}]
