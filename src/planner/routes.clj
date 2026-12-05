@@ -40,10 +40,11 @@
       (string? b) (try (read-string b) (catch Exception _ {}))
       :else {})))
 
-(defn- api-result->response [{:keys [status body headers]}]
-  (cond-> (response body)
-    status (status status)
-    headers (update :headers merge headers)))
+(defn- api-result->response [{:keys [body headers] :as result}]
+  (let [status-code (:status result)]
+    (cond-> (response body)
+      status-code (status status-code)
+      headers (update :headers merge headers))))
 
 (defn- with-api [ctx handler]
   (fn [req]

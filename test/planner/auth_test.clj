@@ -73,3 +73,12 @@
             res (api-get handler "/api/state" :cookie cookie)]
         (is (= 200 (:status res)))
         (is (true? (get-in (response-body res) [:auth :logged-in?])))))))
+
+(deftest google-login-applies-api-status-code
+  (ts/with-handler
+    (fn [handler cfg]
+      (let [login (api-post-edn handler "/api/login" {:password (:app-auth-secret cfg)})
+            cookie (session-cookie login)
+            res (api-get handler "/api/auth/google/login" :cookie cookie)]
+        (is (= 400 (:status res)))
+        (is (= :validation (get-in (response-body res) [:error :code])))))))
