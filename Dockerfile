@@ -27,7 +27,10 @@ RUN npm install \
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 
-RUN apk add --no-cache sqlite
+RUN apk add --no-cache sqlite nodejs npm
+
+ENV NPM_CONFIG_CACHE=/tmp/npm-cache
+ENV npm_config_update_notifier=false
 
 WORKDIR /app
 

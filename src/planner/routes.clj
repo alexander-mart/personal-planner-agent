@@ -86,8 +86,13 @@
                            (send! channel (events/sse-chunk :ping {}) false)
                            (recur))))))))
      :models (fn [_]
-               (let [cat @catalog-ref]
-                 (response (timeweb/catalog-api-models cat))))
+               (when (empty? @catalog-ref)
+                 (when-let [entries (:ok (timeweb/fetch-cloud-catalog-result
+                                          (:timeweb-cloud-token config)
+                                          http-fn))]
+                   (when (seq entries)
+                     (reset! catalog-ref entries))))
+               (response (timeweb/catalog-api-models @catalog-ref)))
      :models-refresh (fn [_]
                        (let [result (timeweb/fetch-cloud-catalog-result
                                      (:timeweb-cloud-token config)
@@ -205,6 +210,13 @@
                       file (io/file path)]
                   (if (and (.exists file) (.isFile file))
                     (-> (response (slurp path))
-                        (content-type (mime-type uri)))
+                        (content-type (mime-type uri))
+                        (assoc-in [:headers "Cache-Control"]
+                                  (if (or (= uri "/sw.js")
+                                          (str/ends-with? uri ".js")
+                                          (str/ends-with? uri ".html")
+                                          (str/ends-with? uri ".css"))
+                                    "no-cache"
+                                    "public, max-age=86400")))
                     (-> (response (slurp (str public-root "/index.html")))
                         (content-type "text/html; charset=utf-8")))))))))

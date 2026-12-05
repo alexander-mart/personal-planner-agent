@@ -5,6 +5,18 @@
 (def fixture-body
   (slurp (clojure.java.io/resource "timeweb_cloud_models_fixture.json")))
 
+(deftest catalog-reads-live-api-type-field
+  (let [entries (timeweb/parse-cloud-catalog
+                 {:models [{:model_name "openai/whisper-1"
+                            :type "stt"
+                            :parameter_values {:cost_in 1 :cost_out 0}}
+                           {:model_name "openai/gpt-4o-mini"
+                            :type "llm"
+                            :parameter_values {:cost_in 1 :cost_out 2}}]})
+        api (timeweb/catalog-api-models entries)]
+    (is (= ["openai/gpt-4o-mini"] (mapv :id (:llm api))))
+    (is (= ["openai/whisper-1"] (mapv :id (:stt api))))))
+
 (deftest catalog-api-models-includes-stt
   (let [entries (timeweb/parse-cloud-catalog fixture-body)
         api (timeweb/catalog-api-models entries)]

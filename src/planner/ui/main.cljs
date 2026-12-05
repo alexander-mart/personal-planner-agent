@@ -50,11 +50,12 @@
              (theme/apply-theme! local-theme)
              (st/set-app! app)
              (swap! st/!session assoc :screen :app)
-             (-> (api/get-edn "/api/models")
-                 (.then (fn [m]
-                          (swap! st/!session assoc :models m
-                                 :models-empty? (empty? (:stt m)))))
-                 (.catch (fn [_] nil))))
+             (api/pcatch
+              (api/pthen (api/get-edn "/api/models")
+                         (fn [m]
+                           (swap! st/!session assoc :models m
+                                  :models-empty? (empty? (:stt m)))))
+              (fn [_] nil)))
     :delta (st/merge-app! data)
     nil)
   (paint!))
@@ -62,8 +63,8 @@
 (defn- register-sw!
   []
   (when (and (exists? js/navigator) (.-serviceWorker js/navigator))
-    (.catch (.register (.-serviceWorker js/navigator) "/sw.js")
-            (fn [_] nil))))
+    (api/pcatch (.register (.-serviceWorker js/navigator) "/sw.js")
+                 (fn [_] nil))))
 
 (defn- after-login!
   []
@@ -75,55 +76,61 @@
   []
   (swap! st/!session assoc :screen :loading)
   (paint!)
-  (-> (js/fetch "/api/state"
-        #js {:credentials "include"
-             :headers #js {"Accept" "application/edn"}})
-      (.then (fn [resp]
-               (if (= 401 (.-status resp))
-                 (swap! st/!session assoc :screen :login :app nil)
-                 (-> (.text resp)
-                     (.then reader/read-string)
-                     (.then (fn [app]
-                              (let [local-theme (theme/read-theme)
-                                    full (-> app
-                                             (assoc :theme local-theme)
-                                             (assoc-in [:sse :connected?] false))]
-                                (theme/apply-theme! local-theme)
-                                (st/set-app! full)
-                                (swap! st/!session assoc :screen :app)
-                                (after-login!))))))))
-      (.catch (fn [_]
-                (swap! st/!session assoc :screen :login
-                       :login-error "Не удалось связаться с сервером")))
-      (.finally #(paint!))))
+  (api/pfinally
+   (api/pcatch
+    (api/pthen (js/fetch "/api/state"
+                         #js {:credentials "include"
+                              :headers #js {"Accept" "application/edn"}})
+              (fn [resp]
+                (if (= 401 (.-status resp))
+                  (swap! st/!session assoc :screen :login :app nil)
+                  (api/pthen (.text resp)
+                             (fn [text]
+                               (let [app (reader/read-string text)
+                                     local-theme (theme/read-theme)
+                                     full (-> app
+                                              (assoc :theme local-theme)
+                                              (assoc-in [:sse :connected?] false))]
+                                 (theme/apply-theme! local-theme)
+                                 (st/set-app! full)
+                                 (swap! st/!session assoc :screen :app)
+                                 (after-login!))))))
+    (fn [_]
+      (swap! st/!session assoc :screen :login
+             :login-error "Не удалось связаться с сервером")))
+   #(paint!))))
 
 (defn login!
   []
   (let [pwd (:password @st/!session)]
-    (-> (js/fetch "/api/login"
-          #js {:method "POST"
-               :credentials "include"
-               :headers #js {"Content-Type" "application/edn" "Accept" "application/edn"}
-               :body (pr-str {:password pwd})})
-        (.then (fn [resp]
-                 (if (= 204 (.-status resp))
-                   (load-state!)
-                   (-> (.text resp)
-                       (.then reader/read-string)
-                       (.then (fn [body]
-                                (swap! st/!session assoc :login-error
-                                       (get-in body [:error :message] "Ошибка входа")))))))
-        (.catch (fn [_]
-                  (swap! st/!session assoc :login-error "Ошибка сети")))
-        (.finally #(paint!))))))
+    (api/pfinally
+     (api/pcatch
+      (api/pthen (js/fetch "/api/login"
+                           #js {:method "POST"
+                                :credentials "include"
+                                :headers #js {"Content-Type" "application/edn"
+                                              "Accept" "application/edn"}
+                                :body (pr-str {:password pwd})})
+                (fn [resp]
+                  (if (= 204 (.-status resp))
+                    (load-state!)
+                    (api/pthen (.text resp)
+                               (fn [text]
+                                 (let [body (reader/read-string text)]
+                                   (swap! st/!session assoc :login-error
+                                          (get-in body [:error :message] "Ошибка входа"))))))))
+      (fn [_]
+        (swap! st/!session assoc :login-error "Ошибка сети")))
+     #(paint!))))
 
 (defn logout!
   []
-  (-> (js/fetch "/api/logout" #js {:method "POST" :credentials "include"})
-      (.then (fn [_]
-               (api/close-events!)
-               (swap! st/!session assoc :screen :login :app nil :password "")))
-      (.finally #(paint!))))
+  (api/pfinally
+   (api/pthen (js/fetch "/api/logout" #js {:method "POST" :credentials "include"})
+              (fn [_]
+                (api/close-events!)
+                (swap! st/!session assoc :screen :login :app nil :password "")))
+   #(paint!)))
 
 (defn init []
   (load-state!))

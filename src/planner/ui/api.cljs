@@ -6,11 +6,28 @@
   #js {"Accept" "application/edn"
        "Content-Type" "application/edn"})
 
+(defn pthen [p f]
+  (.then p f))
+
+(defn pcatch
+  "Не .catch через ->: компилятор CLJS зовёт catch не как метод промиса."
+  [p f]
+  (.call (aget js/Promise.prototype "catch") p f))
+
+(defn pfinally [p f]
+  (.call (aget js/Promise.prototype "finally") p f))
+
 (defn fetch-edn
   [url opts]
-  (-> (js/fetch url (clj->js (merge {:credentials "include"} opts)))
-      (.then #(.text %))
-      (.then reader/read-string)))
+  (pthen (js/fetch url (clj->js (merge {:credentials "include"} opts)))
+         (fn [resp]
+           (pthen (.text resp)
+                  (fn [text]
+                    (let [body (when (seq text) (reader/read-string text))]
+                      (if (>= (.-status resp) 400)
+                        (js/Promise.reject (or (get-in body [:error :message])
+                                               (str "HTTP " (.-status resp))))
+                        body)))))))
 
 (defn get-edn [url]
   (fetch-edn url {:headers #js {"Accept" "application/edn"}}))
@@ -23,15 +40,15 @@
 (defn post-edn-raw
   "Returns {:status n :body parsed-or-nil}."
   [url body]
-  (-> (js/fetch url (clj->js {:method "POST"
-                               :credentials "include"
-                               :headers (headers-edn)
-                               :body (pr-str body)}))
-      (.then (fn [resp]
-               (-> (.text resp)
-                   (.then (fn [text]
-                            (let [parsed (when (seq text) (reader/read-string text))]
-                              #js {:status (.-status resp) :body parsed}))))))))
+  (pthen (js/fetch url (clj->js {:method "POST"
+                                  :credentials "include"
+                                  :headers (headers-edn)
+                                  :body (pr-str body)}))
+         (fn [resp]
+           (pthen (.text resp)
+                  (fn [text]
+                    (let [parsed (when (seq text) (reader/read-string text))]
+                      #js {:status (.-status resp) :body parsed}))))))
 
 (defonce !event-source (atom nil))
 
@@ -79,44 +96,44 @@
   (let [reader (.. response -body (getReader))
         decoder (js/TextDecoder.)]
     (letfn [(step! [buf]
-              (.read reader)
-              (.then (fn [result]
+              (pthen (.read reader)
+                     (fn [result]
                        (if (.-done result)
                          (on-event :done {})
                          (let [chunk (.decode decoder (.-value result) #js {:stream true})
                                next-buf (parse-sse-chunk (str buf chunk) on-event)]
-                           (recur next-buf))))))]
+                           (step! next-buf))))))]
       (step! ""))))
 
 (defn post-chat-stream!
   [body on-event on-error]
-  (-> (js/fetch "/api/chat"
-        #js {:method "POST"
-             :credentials "include"
-             :headers #js {"Content-Type" "application/edn"
-                           "Accept" "text/event-stream"}
-             :body (pr-str body)})
-      (.then (fn [resp]
-               (if (= 409 (.-status resp))
-                 (-> (.text resp)
-                     (.then reader/read-string)
-                     (.then (fn [err-body]
-                              (on-error :cache-expired err-body))))
-                 (if (>= (.-status resp) 400)
-                   (-> (.text resp)
-                       (.then reader/read-string)
-                       (.then #(on-error :http %)))
-                   (read-sse-stream! resp on-event)))))
-      (.catch #(on-error :network nil))))
+  (pcatch
+   (pthen (js/fetch "/api/chat"
+                    #js {:method "POST"
+                         :credentials "include"
+                         :headers #js {"Content-Type" "application/edn"
+                                       "Accept" "text/event-stream"}
+                         :body (pr-str body)})
+          (fn [resp]
+            (if (= 409 (.-status resp))
+              (pthen (.text resp)
+                     (fn [text]
+                       (on-error :cache-expired (reader/read-string text))))
+              (if (>= (.-status resp) 400)
+                (pthen (.text resp)
+                       (fn [text]
+                         (on-error :http (reader/read-string text))))
+                (read-sse-stream! resp on-event)))))
+   #(on-error :network nil)))
 
 (defn post-multipart!
   [url form-data]
-  (-> (js/fetch url #js {:method "POST"
-                         :credentials "include"
-                         :headers #js {"Accept" "application/edn"}
-                         :body form-data})
-      (.then (fn [resp]
-               (-> (.text resp)
-                   (.then (fn [text]
-                            #js {:status (.-status resp)
-                                 :body (when (seq text) (reader/read-string text))})))))))
+  (pthen (js/fetch url #js {:method "POST"
+                            :credentials "include"
+                            :headers #js {"Accept" "application/edn"}
+                            :body form-data})
+         (fn [resp]
+           (pthen (.text resp)
+                  (fn [text]
+                    #js {:status (.-status resp)
+                         :body (when (seq text) (reader/read-string text))})))))

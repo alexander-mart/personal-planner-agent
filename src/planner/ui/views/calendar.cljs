@@ -17,15 +17,18 @@
         to (if (= view-mode :week) (add-days from 7) (add-days from 2))]
     (st/swap-app! assoc-in [:calendar :loading?] true)
     (paint-fn)
-    (-> (api/get-edn (str "/api/calendar?from=" from "&to=" to))
-        (.then (fn [data]
-                 (st/swap-app! assoc-in [:calendar :days] (:days data))
-                 (st/swap-app! assoc-in [:calendar :error] nil)))
-        (.catch (fn [_]
-                  (st/swap-app! assoc-in [:calendar :error] "Календарь недоступен (этап 2)")))
-        (.finally (fn [_]
-                    (st/swap-app! assoc-in [:calendar :loading?] false)
-                    (paint-fn))))))
+    (api/pfinally
+     (api/pcatch
+      (api/pthen (api/get-edn (str "/api/calendar?from=" from "&to=" to))
+                 (fn [data]
+                   (st/swap-app! assoc-in [:calendar :days] (or (:days data) []))
+                   (st/swap-app! assoc-in [:calendar :error] nil)))
+      (fn [err]
+        (st/swap-app! assoc-in [:calendar :error]
+                      (if (string? err) err "Календарь недоступен"))))
+     (fn [_]
+       (st/swap-app! assoc-in [:calendar :loading?] false)
+       (paint-fn)))))
 
 (defn view
   [app paint-fn]

@@ -37,8 +37,8 @@
   [on-error on-paint]
   (if-not (.-mediaDevices js/navigator)
     (on-error "MediaRecorder недоступен в этом браузере")
-    (.catch
-     (.then (.getUserMedia (.-mediaDevices js/navigator) #js {:audio true})
+    (api/pcatch
+     (api/pthen (.getUserMedia (.-mediaDevices js/navigator) #js {:audio true})
             (fn [stream]
               (set! !stream stream)
               (reset! !chunks [])
@@ -65,8 +65,8 @@
         fname (str "voice-" (.now js/Date.) ".webm")]
     (.append fd "audio" blob fname)
     (when model (.append fd "model" model))
-    (.catch
-     (.then (api/post-multipart! "/api/transcribe" fd)
+    (api/pcatch
+     (api/pthen (api/post-multipart! "/api/transcribe" fd)
             (fn [res]
               (if (>= (.-status res) 400)
                 (on-err (or (get-in (.-body res) [:error :message]) "Ошибка распознавания"))

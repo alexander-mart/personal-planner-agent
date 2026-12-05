@@ -6,14 +6,17 @@
   [paint-fn]
   (st/swap-app! assoc-in [:tasks :loading?] true :error nil)
   (paint-fn)
-  (-> (api/get-edn "/api/tasks?list-id=all")
-      (.then (fn [data]
-               (st/swap-app! assoc-in [:tasks :items] (:items data))
-               (st/swap-app! assoc-in [:tasks :loading?] false)))
-      (.catch (fn [_]
-                (st/swap-app! assoc-in [:tasks :loading?] false)
-                (st/swap-app! assoc-in [:tasks :error] "Не удалось загрузить задачи")))
-      (.finally (fn [_] (paint-fn)))))
+  (api/pfinally
+   (api/pcatch
+    (api/pthen (api/get-edn "/api/tasks?list-id=all")
+               (fn [data]
+                 (st/swap-app! assoc-in [:tasks :items] (or (:items data) []))
+                 (st/swap-app! assoc-in [:tasks :loading?] false)))
+    (fn [err]
+      (st/swap-app! assoc-in [:tasks :loading?] false)
+      (st/swap-app! assoc-in [:tasks :error]
+                    (if (string? err) err "Не удалось загрузить задачи"))))
+   (fn [_] (paint-fn))))
 
 (defn view
   [app paint-fn]
@@ -27,10 +30,13 @@
         "↻"]
        [:button {:class ["text-sm" "px-2" "py-1" "rounded" "bg-primary" "text-primary-foreground"]
                  :on {:click (fn [_]
-                               (-> (api/post-edn "/api/tasks" {:title "Новая задача"})
-                                   (.catch (fn [_]
-                                             (st/swap-app! assoc :error "Не удалось создать задачу")))
-                                   (.finally (fn [_] (load-tasks! paint-fn)))))}}
+                               (api/pfinally
+                                (api/pcatch
+                                 (api/post-edn "/api/tasks" {:title "Новая задача"})
+                                 (fn [err]
+                                   (st/swap-app! assoc :error
+                                                 (if (string? err) err "Не удалось создать задачу"))))
+                                (fn [_] (load-tasks! paint-fn))))}}
         "+ Новая"]]]
      (cond
        (:loading? tasks) [:p {:class ["text-sm" "text-muted-foreground"]} "Загрузка…"]

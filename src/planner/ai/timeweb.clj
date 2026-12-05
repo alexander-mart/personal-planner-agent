@@ -77,7 +77,12 @@
     (vec (for [m models
                :let [model-name (or (:model_name m) (:model-name m))
                      pv (or (:parameter_values m) (:parameter-values m))
-                     types (set (map keyword (or (:model_types m) (:model-types m) [])))
+                     one-type (or (:type m) (get m "type"))
+                     raw-types (or (:model_types m)
+                                   (:model-types m)
+                                   (when one-type [one-type])
+                                   [])
+                     types (set (map keyword (if (sequential? raw-types) raw-types [raw-types])))
                      stopped? (boolean (or (:is_stopped m) (:is-stopped m)))]
                :when (and model-name (not stopped?))]
            {:model-name model-name
@@ -121,7 +126,11 @@
            res (request! cloud-models-url {"Authorization" (str "Bearer " token)
                                            "Accept" "application/json"})
            status (long (or (:status res) 0))
-           body (:body res)]
+           raw (:body res)
+           body (cond
+                  (string? raw) raw
+                  (instance? java.io.InputStream raw) (slurp raw)
+                  :else raw)]
        (cond
          (= 200 status)
          {:ok (parse-cloud-catalog body)}

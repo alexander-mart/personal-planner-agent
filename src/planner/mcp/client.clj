@@ -84,10 +84,10 @@
   (let [env (oauth/google-env-for-mcp cfg creds)
         sig (env-signature env)
         calendar (start-client! :calendar
-                              ["pnpx" "-y" "@cocal/google-calendar-mcp" "start"]
+                              ["npx" "-y" "@cocal/google-calendar-mcp" "start"]
                               env)
         tasks (start-client! :tasks
-                             ["pnpx" "-y" "mcp-google-tasks"]
+                             ["npx" "-y" "mcp-google-tasks"]
                              env)]
     (reset! pool {:calendar calendar :tasks tasks :env-sig sig})
     {:calendar calendar :tasks tasks}))

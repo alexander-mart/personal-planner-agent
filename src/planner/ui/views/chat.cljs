@@ -23,17 +23,20 @@
                                                           (fn [fields]
                                                             (assoc-in fields [field-idx :value] value))))))))
         approve! (fn []
-                   (-> (api/post-edn (str "/api/actions/" (:id action) "/approve")
-                                     {:fields (:fields action)})
-                       (.then (fn [_] nil))
-                       (.catch (fn [_]
-                                 (st/swap-app! assoc :error "Не удалось подтвердить действие"))))
+                   (api/pcatch
+                    (api/pthen (api/post-edn (str "/api/actions/" (:id action) "/approve")
+                                             {:fields (:fields action)})
+                               (fn [_] nil))
+                    (fn [_]
+                      (st/swap-app! assoc :error "Не удалось подтвердить действие")))
                    (paint!))
         reject! (fn []
-                  (-> (api/post-edn (str "/api/actions/" (:id action) "/reject") {})
-                      (.catch (fn [_]
-                                (st/swap-app! assoc :error "Не удалось отклонить действие")))
-                      (.finally (fn [_] (paint!)))))]
+                  (api/pfinally
+                   (api/pcatch
+                    (api/post-edn (str "/api/actions/" (:id action) "/reject") {})
+                    (fn [_]
+                      (st/swap-app! assoc :error "Не удалось отклонить действие")))
+                   (fn [_] (paint!))))]
     [:div {:class ["border" "rounded-lg" "p-3" "mb-3" "bg-card" "shadow-sm"]}
      [:div {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
       (str (domain-label (:domain action)) " · " (:title action))]
@@ -94,11 +97,13 @@
        [:h2 {:class ["font-semibold"]} "Чаты"]
        [:button {:class ["text-sm" "text-primary"]
                  :on {:click (fn [_]
-                               (-> (api/post-edn "/api/chats" {})
-                                   (.then (fn [_] nil))
-                                   (.catch (fn [_]
-                                             (st/swap-app! assoc :error "Не удалось создать чат")))
-                                   (.finally (fn [_] (paint!)))))}}
+                               (api/pfinally
+                                (api/pcatch
+                                 (api/pthen (api/post-edn "/api/chats" {})
+                                            (fn [_] nil))
+                                 (fn [_]
+                                   (st/swap-app! assoc :error "Не удалось создать чат")))
+                                (fn [_] (paint!))))}}
         "+ Новый"]]
       (into [:div]
             (if (seq (get-in app [:chats :items]))
@@ -162,15 +167,16 @@
   (let [chat-id (get-in @st/!session [:app :chats :active-id])]
     (if (seq (str chat-id))
       (post-chat-with-id! chat-id text opts)
-      (-> (api/post-edn "/api/chats" {})
-          (.then (fn [chat]
-                   (st/swap-app! assoc-in [:chats :active-id] (:id chat))
-                   (st/swap-app! update-in [:chats :items]
-                                 (fn [items] (into (vec (or items [])) [chat])))
-                   (post-chat-with-id! (:id chat) text opts)))
-          (.catch (fn [_]
-                    (st/swap-app! assoc :error "Нет активного чата и не удалось создать новый")
-                    (paint!)))))))
+      (api/pcatch
+       (api/pthen (api/post-edn "/api/chats" {})
+                  (fn [chat]
+                    (st/swap-app! assoc-in [:chats :active-id] (:id chat))
+                    (st/swap-app! update-in [:chats :items]
+                                  (fn [items] (into (vec (or items [])) [chat])))
+                    (post-chat-with-id! (:id chat) text opts)))
+       (fn [_]
+         (st/swap-app! assoc :error "Нет активного чата и не удалось создать новый")
+         (paint!))))))
 
 (defn view
   [app paint-fn]

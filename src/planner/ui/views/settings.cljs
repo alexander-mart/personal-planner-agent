@@ -10,15 +10,17 @@
 (defn load-models!
   "Загружает кэш каталога с сервера (без повторного запроса к Timeweb)."
   ([paint-fn]
-   (-> (api/get-edn "/api/models")
-       (.then (fn [m]
-                (swap! st/!session assoc :models m :models-error nil
-                       :models-empty? (empty? (:stt m)))))
-       (.catch (fn [_]
-                 (swap! st/!session assoc :models nil
-                        :models-error "Не удалось загрузить каталог моделей"
-                        :models-empty? false)))
-       (.finally (fn [_] (when paint-fn (paint-fn))))))
+   (api/pfinally
+    (api/pcatch
+     (api/pthen (api/get-edn "/api/models")
+                (fn [m]
+                  (swap! st/!session assoc :models m :models-error nil
+                         :models-empty? (empty? (:stt m)))))
+     (fn [err]
+       (swap! st/!session assoc :models nil
+              :models-error (if (string? err) err "Не удалось загрузить каталог моделей")
+              :models-empty? false)))
+    (fn [_] (when paint-fn (paint-fn)))))
   ([]
    (load-models! nil)))
 
@@ -27,24 +29,26 @@
   [paint-fn]
   (swap! st/!session assoc :models-loading? true :models-error nil :models-empty? false)
   (when paint-fn (paint-fn))
-  (-> (api/post-edn-raw "/api/models/refresh" {})
-      (.then (fn [res]
-               (let [status (.-status res)
-                     body (.-body res)]
-                 (if (>= status 400)
-                   (swap! st/!session assoc :models nil
-                          :models-error (or (get-in body [:error :message])
-                                            "Не удалось обновить каталог моделей")
-                          :models-empty? false)
-                   (swap! st/!session assoc :models body :models-error nil
-                          :models-empty? (empty? (:stt body)))))))
-      (.catch (fn [_]
-                (swap! st/!session assoc :models nil
-                       :models-error "Не удалось обновить каталог моделей"
-                       :models-empty? false)))
-      (.finally (fn [_]
-                  (swap! st/!session assoc :models-loading? false)
-                  (when paint-fn (paint-fn))))))
+  (api/pfinally
+   (api/pcatch
+    (api/pthen (api/post-edn-raw "/api/models/refresh" {})
+               (fn [res]
+                 (let [status (.-status res)
+                       body (.-body res)]
+                   (if (>= status 400)
+                     (swap! st/!session assoc :models nil
+                            :models-error (or (get-in body [:error :message])
+                                              "Не удалось обновить каталог моделей")
+                            :models-empty? false)
+                     (swap! st/!session assoc :models body :models-error nil
+                            :models-empty? (empty? (:stt body)))))))
+    (fn [_]
+      (swap! st/!session assoc :models nil
+             :models-error "Не удалось обновить каталог моделей"
+             :models-empty? false)))
+   (fn [_]
+     (swap! st/!session assoc :models-loading? false)
+     (when paint-fn (paint-fn)))))
 
 (defn view
   [app paint-fn]
@@ -70,9 +74,10 @@
         "Переподключить Google OAuth"]
        [:button {:class ["text-sm" "px-3" "py-1" "border" "rounded"]
                  :on {:click (fn [_]
-                               (-> (api/post-edn "/api/auth/google/disconnect" {})
-                                   (.catch (fn [_]
-                                             (st/swap-app! assoc :error "Не удалось отключить Google")))))}}
+                               (api/pcatch
+                                (api/post-edn "/api/auth/google/disconnect" {})
+                                (fn [_]
+                                  (st/swap-app! assoc :error "Не удалось отключить Google"))))}}
         "Отключить"]]]
      [:section {:class ["mb-6"]}
       [:h3 {:class ["text-xs" "font-semibold" "uppercase" "text-muted-foreground" "mb-2"]}
@@ -95,8 +100,9 @@
                               (let [v (.. e -target -value)]
                                 (st/swap-app! assoc-in [:composer :stt-model] v)
                                 (st/swap-app! assoc-in [:settings :stt-model] v)
-                                (-> (api/post-edn-raw "/api/settings" {:stt-model v})
-                                    (.catch (fn [_] nil)))))}}
+                                (api/pcatch
+                                 (api/post-edn-raw "/api/settings" {:stt-model v})
+                                 (fn [_] nil))))}}
        [:option {:value ""} "—"]
        (for [m stt]
          ^{:key (:id m)}
@@ -119,7 +125,8 @@
          [:p "За месяц: " (:rub m) " ₽ · " (:tokens m) " tok"]
          [:button {:class ["text-sm" "underline" "mt-2"]
                    :on {:click (fn [_]
-                                 (-> (api/post-edn "/api/usage/reset" {})
-                                     (.catch (fn [_]
-                                               (st/swap-app! assoc :error "Не удалось сбросить статистику")))))}}
+                                 (api/pcatch
+                                  (api/post-edn "/api/usage/reset" {})
+                                  (fn [_]
+                                    (st/swap-app! assoc :error "Не удалось сбросить статистику"))))}}
           "Сбросить статистику"]])]]))
