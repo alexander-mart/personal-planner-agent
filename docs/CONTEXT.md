@@ -350,7 +350,7 @@ mkdir -p data && clojure -M -m planner.server
 - **UI:** четыре вкладки ходят в реальные API; сообщения об ошибках без отсылок к «этапам».
 - **Сборка:** `npm run css:build` → `public/css/output.css` (в `.gitignore`, не коммитить). CLJS: `clojure -M:dev -m shadow.cljs.devtools.cli compile app` на JDK 17.
 
-Образ Docker на хосте воркера не собирать. Сборка — GitHub Actions, `.github/workflows/docker.yml`, `workflow_dispatch`, после разрешённого push.
+Образ Docker на хосте воркера не собирать. Push в `main` сам запускает `.github/workflows/deploy.yml` (GHCR и вебхук Dokploy). Это личный инстанс владельца, пушить в `main` нужно по умолчанию — правило целиком в `PLAN.md`, раздел «Режим: личный прод».
 
 ### Запуск (локально)
 
@@ -372,8 +372,8 @@ mkdir -p data && clojure -M -m planner.server
 | **А** | Вход по паролю, OAuth Google, вкладки «Задачи»/«Календарь» — прямой REST→MCP; чат — черновики и Approve→MCP; STT в чате; PWA install + offline-оболочка. |
 | **Б** | Dokploy: образ из GitHub Actions, env из `.env.example`, volume `/data`, `GET /api/health`, HTTPS + cookie. |
 
-Образ не собирать на `pc`. Smoke в Dokploy — после push и `workflow_dispatch` у `.github/workflows/docker.yml`.
+Образ не собирать на `pc`. Smoke в Dokploy происходит сам после push в `main`.
 
 ## Следующий шаг
 
-Склейка в `main` (`c46ac52`). Дальше только с разрешения владельца: push и ручной запуск Docker workflow, затем приёмка кейсов А и Б. Живой MCP — на JDK 21.
+Склейка уже в `main`. Дальше — бэклог в `PLAN.md`: одна карточка Approve на пачку коротких задач, выделение текущего чата, нормальный выбор при протухшем кэше. Живой MCP — на JDK 21. Голос владелец ещё не проверял.
