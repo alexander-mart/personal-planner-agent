@@ -2,7 +2,7 @@
   (:require [clojure.string :as str]
             [next.jdbc :as jdbc]
             [next.jdbc.result-set :as rs]
-            [planner.ai.timeweb :as timeweb])
+            [planner.ai.timeweb-prices :as prices])
   (:import [java.time Instant ZoneOffset ZonedDateTime]))
 
 (defn- now-iso []
@@ -40,9 +40,9 @@
   [ds catalog cfg {:keys [id source model chat-id usage estimated-input-tokens]}]
   (let [u (or usage {})
         in (or (:input-tokens u) estimated-input-tokens 0)
-        rates (or (timeweb/rates-for-model catalog model in)
+        rates (or (prices/rates-for-model catalog model in)
                   {:cost-in 0.0 :cost-out 0.0 :cost-cache-read 0.0 :cost-cache-write 0.0})
-        cost (timeweb/compute-cost-rub (assoc u :source source) rates)]
+        cost (prices/compute-cost-rub (assoc u :source source) rates)]
     (record-usage! ds {:id id
                        :source source
                        :model model

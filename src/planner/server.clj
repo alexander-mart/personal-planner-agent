@@ -1,6 +1,6 @@
 (ns planner.server
   (:require [org.httpkit.server :as http-kit]
-            [planner.ai.timeweb :as timeweb]
+            [planner.ai.timeweb-prices :as prices]
             [planner.config :as config]
             [planner.db :as db]
             [planner.events :as events]
@@ -16,7 +16,7 @@
          muuntaja (routes/muuntaja-instance)
          event-hub (events/make-hub)
          catalog* (atom (or catalog
-                            (timeweb/fetch-cloud-models (:timeweb-cloud-token cfg) http-fn)
+                            (prices/fetch-cloud-models (:timeweb-cloud-token cfg) http-fn)
                             []))
          ctx {:config cfg
               :datasource ds

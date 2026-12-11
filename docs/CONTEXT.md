@@ -288,7 +288,7 @@ cost_rub = input * cost_in
 
 - Не использовать `GET https://api.timeweb.ai/v1/models` как источник цен (там нет полей стоимости). Список id шлюза этим запросом получать можно, но цены с него не читать.
 - Не использовать `GET https://api.timeweb.cloud/api/v1/cloud-ai/models` — схема устарела.
-- Цены: `GET https://api.timeweb.cloud/api/v3/cloud-ai/models` с `Authorization: Bearer TIMEWEB_CLOUD_TOKEN`.
+- Цены: `GET https://api.timeweb.cloud/api/v3/cloud-ai/models` с `Authorization: Bearer TIMEWEB_CLOUD_TOKEN`. Код этого запроса — целиком `src/planner/ai/timeweb_prices.clj`. Шлюз чата (`TIMEWEB_AI_BASE_URL`, `TIMEWEB_AI_API_KEY`) в этом файле не используется.
 - Модель шлюза сопоставляется полю `model_name` (`openai/gpt-4o`, `jev-latest`, `openai/gpt-4o-mini-transcribe`).
 - Базовые ставки — числа в `models[].parameter_values`: `cost_in`, `cost_out`, `cost_cache_read`, `cost_cache_write`. Это рубли за один токен.
 - Если `price_tiers` не пустой, `cost_in` и `cost_out` берутся из ступени с наибольшим `above_context_tokens`, который всё ещё не больше числа входных токенов этого запроса. Нет такой ступени — остаются ставки `parameter_values`. Поля кэша ступени не переопределяют.
@@ -321,7 +321,9 @@ cost_rub = input * cost_in
 
 - `src/planner/config.clj`, `db.clj`, `auth.clj`, `server.clj`, `routes.clj` — этап 1.
 - `src/planner/google/oauth.clj`, `src/planner/mcp/client.clj`, `src/planner/mcp/filter.clj`, `src/planner/api/tasks.clj`, `src/planner/api/calendar.clj` — этап 2.
-- `src/planner/ai/timeweb.clj`, `jev.clj`, `budget.clj`, `loop.clj`, `usage.clj`, `src/planner/api/chat.clj`, `actions.clj` — этап 3.
+- `src/planner/ai/timeweb.clj` — только AI Gateway (`chat/completions`, разбор `usage` из ответа шлюза).
+- `src/planner/ai/timeweb_prices.clj` — только цены Cloud API. Неймспейс `planner.ai.timeweb-prices`. Других неймспейсов планировщика не требует: файл можно скопировать в репозиторий сервиса цен и поменять строку `ns`, если путь другой. HTTP-сервер в файл не входит. Снаружи: `fetch-cloud-catalog-result`, затем `catalog-api-models`.
+- `jev.clj`, `budget.clj`, `loop.clj`, `usage.clj`, `src/planner/api/chat.clj`, `actions.clj` — этап 3. `usage.clj` берёт ставки из `timeweb-prices`, счётчики токенов — из ответа шлюза.
 - `src/planner/api/transcribe.clj`, `src/planner/ui/**` — этап 4 (этап 1 создаёт только `src/planner/ui/main.cljs`).
 
 Фронт монтируется в `#app`. Сборка: `public/js/main.js`. Стили: исходник `public/css/input.css`, результат `public/css/output.css` не коммитить.
@@ -346,6 +348,7 @@ mkdir -p data && clojure -M -m planner.server
 - **Сервер:** `planner.server/create-app` по умолчанию подставляет `planner.mcp.client/live-port` (STDIO PluMCP через `call-tool!` / `list-all-tools` + `filter/filter-tools`). Тесты передают `{:mcp-port …}` в `create-app` и не трогают STDIO. `noop-port` остаётся для явной подмены.
 - **Маршруты:** все секции stage-1…4 подключены; заглушек `501` в роутере нет.
 - **Транскрипция:** `POST /api/transcribe` при успехе шлюза считает `cost-rub` через каталог v3 (`catalog-ref` + `usage/record-from-gateway!`), если каталог загружен; без `TIMEWEB_AI_API_KEY` — `502` `{:code :gateway-unconfigured}`.
+- **Цены:** загрузка каталога и ставки — `planner.ai.timeweb-prices` (`src/planner/ai/timeweb_prices.clj`). Чат шлюза — `planner.ai.timeweb`.
 - **Чат:** истёкший кэш без `on-cache-expired` → HTTP `409` `{:code :cache-expired}` (UI показывает баннер выбора).
 - **UI:** четыре вкладки ходят в реальные API; сообщения об ошибках без отсылок к «этапам».
 - **Сборка:** `npm run css:build` → `public/css/output.css` (в `.gitignore`, не коммитить). CLJS: `clojure -M:dev -m shadow.cljs.devtools.cli compile app` на JDK 17.

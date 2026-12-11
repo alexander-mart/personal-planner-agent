@@ -62,6 +62,7 @@
 
 - [x] Клиент шлюза: `{TIMEWEB_AI_BASE_URL}/chat/completions` и `/audio/transcriptions` (без удвоения `/v1`). `GET /v1/models` шлюза цены не содержит.
 - [x] Цены из `GET https://api.timeweb.cloud/api/v3/cloud-ai/models` с `TIMEWEB_CLOUD_TOKEN`. Ставки `parameter_values` (`cost_in`, `cost_out`, `cost_cache_read`, `cost_cache_write`) — рубли за токен; непустой `price_tiers` подменяет `cost_in`/`cost_out` по `above_context_tokens`. Не вызывать `/api/v1/cloud-ai/models`. Правило целиком — в `docs/CONTEXT.md`, раздел «Цены Timeweb».
+- [x] Клиент цен вынесен в один файл `src/planner/ai/timeweb_prices.clj` (`planner.ai.timeweb-prices`), без зависимостей от остальных неймспейсов планировщика. Его можно скопировать в репозиторий сервиса-прослойки. Сам HTTP-сервис в репозиторий планировщика не добавлялся. Чат шлюза остаётся в `src/planner/ai/timeweb.clj`.
 - [x] `jev-latest`: structured-ответ `intent` + `target_lists`, в расход пишутся только input-токены.
 - [x] Бюджет уровней 0 / 1 / 2 и оценка `ceil(count(s) * 0.55)` ровно как в `docs/CONTEXT.md`.
 - [x] `loop/recur`: модель возвращает `proposed_actions`, бэкенд пишет статус `pending`, мутаций Google из цикла нет.
