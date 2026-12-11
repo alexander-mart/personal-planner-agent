@@ -4,7 +4,7 @@
             [muuntaja.core :as m]
             [muuntaja.middleware :as muuntaja-mw]
             [org.httpkit.server :refer [with-channel send! open?]]
-            [planner.ai.timeweb :as timeweb]
+            [planner.ai.timeweb-prices :as prices]
             [planner.ai.usage :as usage]
             [planner.api.actions :as actions-api]
             [planner.api.calendar :as calendar-api]
@@ -87,14 +87,14 @@
                            (recur))))))))
      :models (fn [_]
                (when (empty? @catalog-ref)
-                 (when-let [entries (:ok (timeweb/fetch-cloud-catalog-result
+                 (when-let [entries (:ok (prices/fetch-cloud-catalog-result
                                           (:timeweb-cloud-token config)
                                           http-fn))]
                    (when (seq entries)
                      (reset! catalog-ref entries))))
-               (response (timeweb/catalog-api-models @catalog-ref)))
+               (response (prices/catalog-api-models @catalog-ref)))
      :models-refresh (fn [_]
-                       (let [result (timeweb/fetch-cloud-catalog-result
+                       (let [result (prices/fetch-cloud-catalog-result
                                      (:timeweb-cloud-token config)
                                      http-fn)]
                          (if-let [err (:error result)]
@@ -102,7 +102,7 @@
                                    (if (= :missing-token (:code err)) 503 502))
                            (let [cat (:ok result)]
                              (reset! catalog-ref cat)
-                             (response (timeweb/catalog-api-models cat))))))
+                             (response (prices/catalog-api-models cat))))))
      :settings-get (fn [_]
                      (response (db/settings->app-map datasource config)))
      :settings-put (fn [req]

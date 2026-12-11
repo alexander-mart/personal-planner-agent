@@ -3,7 +3,7 @@
             [clojure.test :refer [deftest is testing]]
             [planner.test-support :as ts]
             [planner.ai.loop :as agent-loop]
-            [planner.ai.timeweb :as timeweb]
+            [planner.ai.timeweb-prices :as prices]
             [planner.api.actions :as actions]
             [planner.db :as db]
             [planner.mcp.port :as mcp-port]
@@ -12,7 +12,7 @@
   (:import [java.util UUID]))
 
 (defn- fixture-catalog []
-  (timeweb/parse-cloud-catalog
+  (prices/parse-cloud-catalog
    (slurp (clojure.java.io/resource "timeweb_cloud_models_fixture.json"))))
 
 (defn mock-mcp-port [calls-atom]
